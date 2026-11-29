@@ -908,6 +908,7 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 #status-line, .composer :is(#model, #reasoning-control, #send) { transition: opacity .15s; }
 #status-line.settling, .composer.settling :is(#model, #reasoning-control) { opacity: 0; transition: none; }
 .composer.settling #send:disabled { opacity: 1; }
+.composer.starting .composer-toolbar button:disabled { opacity: 1; transition: none; -webkit-text-fill-color: currentColor; }
 #status-line span + span::before { content: '·'; margin-right: 8px; color: var(--line); }
 .composer:has(+ #status-line:not([hidden])) { margin-bottom: 4px; }
 #usage-meter[data-level=error] { color: var(--error); }

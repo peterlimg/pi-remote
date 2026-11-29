@@ -2779,6 +2779,7 @@ function updateControls() {
   updateActivity(); debugActivity();
   // Until a just-opened session's state arrives, its chips stay blanked rather than flashing placeholders, then fade in.
   $('composer').classList.toggle('settling', !!selected && !state);
+  $('composer').classList.toggle('starting', connected && !!state?.creation?.pending);
   const modelName = state?.modelName || state?.model?.slice(state.model.indexOf('/') + 1) || '';
   const pendingModel = !!selected && (!state || state.status === 'starting') && !state?.model;
   // Pi's display name minus decorations ("Anthropic: ", "Claude SDK ", " (experimental)"); saved sessions only have the id,

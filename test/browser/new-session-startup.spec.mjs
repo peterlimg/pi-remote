@@ -54,6 +54,7 @@ for (const projectless of [false, true]) test(`a new ${projectless ? 'projectles
     await expect(page.locator('#model')).toBeVisible({ timeout: 1000 });
     await expect(page.locator('#model-name')).toHaveText('Model');
     await expect(page.locator('#model')).toBeDisabled();
+    for (const id of ['model', 'attach', 'commands', 'send']) await expect(page.locator(`#${id}`)).toHaveCSS('opacity', '1');
     await expect(page.locator('#reasoning-control')).toBeHidden();
     await expect(page.locator('#prompt')).toBeFocused({ timeout: 1000 });
     await expect(page.locator('#image-files')).toBeDisabled();
