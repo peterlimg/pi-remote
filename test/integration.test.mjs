@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -106,6 +106,29 @@ test('two live sessions stay independent; history, ownership, dedup and disconne
   assert.equal(outcome.ok, false);
   assert.match(outcome.error, /acknowledgement timed out; delivery may have occurred/);
   assert.deepEqual((await reconnected.request('commandResult', { sessionId: agents[1].id, requestId: timeoutId })).value, outcome);
+});
+
+test('session pins are published only after a successful save', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-remote-pins-')), file = join(dir, 'saved.jsonl');
+  writeFileSync(file, JSON.stringify({ type: 'session', id: 'saved', cwd: '/projects/app' }) + '\n');
+  const id = sessionKey(file), pins = join(dir, 'pinned-sessions.json');
+  const config = loadConfig(dir), host = await startHost({ dir, config, port: 0, roots: [dir], relayUrl: '' });
+  let client;
+  t.after(async () => { client?.ws.terminate(); await host.close(); rmSync(dir, { recursive: true, force: true }); });
+  const origin = `http://127.0.0.1:${host.http.address().port}`;
+  client = await socket(origin.replace('http:', 'ws:') + '/ws', config.clientToken, origin);
+  const pin = pinned => client.request('pin', { sessionId: id, pinned });
+  for (const pinned of [true, false]) {
+    assert.equal((await pin(pinned)).ok, true);
+    mkdirSync(pins + '.tmp');
+    const result = await pin(!pinned);
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'Could not save pinned sessions. Try again.');
+    const list = await client.request('list', { query: '/projects/app' });
+    assert.equal(list.value.sessions.find(row => row.id === id).pinned, pinned);
+    assert.deepEqual(JSON.parse(readFileSync(pins, 'utf8')), pinned ? [id] : []);
+    rmSync(pins + '.tmp', { recursive: true });
+  }
 });
 
 test('session pages and search stay bounded on initial load, updates and reconnect', async t => {

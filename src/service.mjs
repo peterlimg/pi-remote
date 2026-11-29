@@ -18,6 +18,16 @@ function inside(file, dir) {
   return !!rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
 }
 
+function saveSessionFlag(dir, flag, current, id, enabled) {
+  const next = new Set(current), file = join(dir, `${flag}-sessions.json`);
+  if (enabled) next.add(id); else next.delete(id);
+  try {
+    writeFileSync(file + '.tmp', JSON.stringify([...next]), { mode: 0o600 });
+    renameSync(file + '.tmp', file);
+  } catch { throw new Error(`Could not save ${flag} sessions. Try again.`); }
+  return next;
+}
+
 function matchesSettings(state, source) {
   return (!source?.model || state?.model === source.model) && (!source?.thinkingLevel || state?.thinkingLevel === source.thinkingLevel);
 }
@@ -162,10 +172,7 @@ export class SessionService extends EventEmitter {
   }
   pin(id, pinned) {
     if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || typeof pinned !== 'boolean') throw new Error('Invalid pin');
-    if (pinned) this.pins.add(id); else this.pins.delete(id);
-    const file = join(this.dir, 'pinned-sessions.json');
-    writeFileSync(file + '.tmp', JSON.stringify([...this.pins]), { mode: 0o600 });
-    renameSync(file + '.tmp', file);
+    this.pins = saveSessionFlag(this.dir, 'pinned', this.pins, id, pinned);
     this.emit('list');
     return { pinned };
   }
@@ -174,15 +181,8 @@ export class SessionService extends EventEmitter {
     if (this.stopping) throw new Error('Pi Remote is stopping');
     if (!this.catalog.has(id) && !this.live.has(id)) throw new Error('Session not found');
     if (this.closedSessions.has(id) === closed) return { closed };
-    const next = new Set(this.closedSessions);
-    if (closed) next.add(id); else next.delete(id);
-    const file = join(this.dir, 'closed-sessions.json');
-    try {
-      writeFileSync(file + '.tmp', JSON.stringify([...next]), { mode: 0o600 });
-      renameSync(file + '.tmp', file);
-    } catch { throw new Error('Could not save closed sessions. Try again.'); }
     // Closing only changes list visibility; never delete history or interrupt an agent.
-    this.closedSessions = next;
+    this.closedSessions = saveSessionFlag(this.dir, 'closed', this.closedSessions, id, closed);
     this.emit('list');
     return { closed };
   }
