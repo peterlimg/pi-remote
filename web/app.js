@@ -3890,15 +3890,21 @@ $('nearby-sessions').addEventListener('toggle', event => { if (event.newState ==
   }
 }
 const pullAction = $('pull-new-session'), pullSurface = $('transcript').closest('main');
-let lastPullTick = 0;
+const nativePullMotion = window.webkit?.messageHandlers?.piRemotePullMotion;
+let lastPullDistance = 0;
 function updateSessionPull(distance) {
   const threshold = Math.min(256, Math.max(144, (window.visualViewport?.height ?? innerHeight) * .4));
   const progress = Math.max(0, Math.min(1, distance / threshold));
   const wasReady = pullAction.hasAttribute('data-ready'), ready = progress >= (wasReady ? .9 : 1);
-  lastPullTick = Math.min(lastPullTick, Math.max(0, distance));
-  if (distance - lastPullTick >= 24 || ready && !wasReady) {
-    lastPullTick = distance;
-    if (nativePull) nativePull.postMessage('tick'); else haptic();
+  if (nativePullMotion) {
+    if (distance !== lastPullDistance) nativePullMotion.postMessage(distance > lastPullDistance ? progress : 0);
+    lastPullDistance = distance;
+  } else {
+    lastPullDistance = Math.min(lastPullDistance, Math.max(0, distance));
+    if (distance - lastPullDistance >= 24 || ready && !wasReady) {
+      lastPullDistance = distance;
+      if (nativePull) nativePull.postMessage('tick'); else haptic();
+    }
   }
   pullAction.toggleAttribute('data-ready', ready);
   pullAction.lastElementChild.textContent = ready ? 'Release for new session' : 'Pull up for new session';
@@ -3907,7 +3913,8 @@ function updateSessionPull(distance) {
   pullAction.hidden = false;
 }
 function dismissSessionPull() {
-  lastPullTick = 0;
+  if (!pullAction.hidden) nativePullMotion?.postMessage(0);
+  lastPullDistance = 0;
   const threadPull = historyTouch?.pulling;
   historyTouch = undefined;
   if (headingGesture?.mode === 'pulling') headingGesture.mode = 'ignored';

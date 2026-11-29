@@ -1,6 +1,6 @@
 # Pi Remote for iPhone
 
-This client loads the host's existing web UI in a persistent WKWebView. The web app owns login, chat, the ring and session creation. Releasing a full pull opens an empty conversation in the current folder with the same model and reasoning effort. The list’s New session button still lets you choose a project. The iPhone app accepts only a `tick` message from the configured origin's main frame and plays native selection feedback. Links to other websites open outside the chat. Safari doesn't use the native bridge.
+This client loads the host's existing web UI in a persistent WKWebView. The web app owns login, chat, the ring and session creation. Releasing a full pull opens an empty conversation in the current folder with the same model and reasoning effort. The list’s New session button still lets you choose a project. The iPhone app accepts pull progress from the configured origin’s main frame. A soft continuous vibration builds with upward travel and stops on pause, reversal or release. Older clients retain selection ticks. Links to other websites open outside the chat. Safari doesn't use the native bridge.
 
 Open `PiRemote.xcodeproj` in Xcode, select the **PiRemote** scheme, and set the app target's user-defined build setting `PI_REMOTE_ORIGIN` to the HTTPS origin of your Pi Remote host. Use the bare origin, never a private login link, token or encryption key. Select your development team under Signing & Capabilities, choose your iPhone (iOS 17 or newer), and run. The bundle identifier is unchanged so it replaces Pull Preview.
 

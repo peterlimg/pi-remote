@@ -279,6 +279,10 @@ test('closing search clears the filter before the keyboard moves the close butto
 });
 
 test('new session button lists recent projects, hides projectless folders and starts sessions in either', async ({ page, browserName }, testInfo) => {
+  if (browserName === 'chromium') await page.addInitScript(() => {
+    window.pullMotion = [];
+    window.webkit = { messageHandlers: { piRemotePullMotion: { postMessage: value => window.pullMotion.push(value) } } };
+  });
   const states = [{ id: 'old', title: 'Old task', cwd: '/Users/me/beta', status: 'saved', messages: [] }];
   const operations = [];
   await page.routeWebSocket('**/ws', ws => {
@@ -334,7 +338,18 @@ test('new session button lists recent projects, hides projectless folders and st
   const strip = page.locator('#session-swipe'), action = page.locator('#pull-new-session');
   await expect(strip).toBeVisible();
   const { x, y, width, height } = await strip.boundingBox(), center = x + width / 2, start = y + height / 2;
+  const touchThread = (type, distance = 0) => page.locator('#transcript').evaluate((node, [type, distance]) => {
+    node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      touches: type === 'touchend' ? [] : [{clientX: 100, clientY: 480 - distance}]
+    }));
+  }, [type, distance]);
+  const release = () => browserName === 'webkit' ? touchThread('touchend') : page.mouse.up();
   const pull = async distance => {
+    if (browserName === 'webkit') {
+      await touchThread('touchstart');
+      for (let i = 1; i <= 5; i++) await touchThread('touchmove', distance * i / 5);
+      return;
+    }
     await page.mouse.move(center, start); await page.mouse.down();
     await page.mouse.move(center, start - distance, { steps: 5 });
   };
@@ -346,10 +361,17 @@ test('new session button lists recent projects, hides projectless folders and st
     });
   });
   await pull(220);
-  expect(await page.evaluate(() => window.pullTicks)).toBeGreaterThan(1);
+  if (browserName === 'chromium') {
+    const values = await page.evaluate(() => window.pullMotion);
+    expect(values.length).toBeGreaterThan(1);
+    expect(values.every((v, i) => v > (values[i - 1] || 0) && v < 1)).toBe(true);
+    expect(await page.evaluate(() => window.pullTicks)).toBe(0);
+  } else expect(await page.evaluate(() => window.pullTicks)).toBeGreaterThan(1);
   await expect(action).toHaveText('Pull up for new session');
-  await page.mouse.up(); await expect(action).toBeHidden(); await expect(picker).toBeHidden();
+  await release(); await expect(action).toBeHidden(); await expect(picker).toBeHidden();
+  if (browserName === 'chromium') expect(await page.evaluate(() => window.pullMotion.at(-1))).toBe(0);
   await pull(260); await expect(action).toHaveText('Release for new session');
+  if (browserName === 'chromium') expect(await page.evaluate(() => window.pullMotion.at(-1))).toBe(1);
   for (const colorScheme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme });
     const colors = await page.locator('#send').evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]);
@@ -357,9 +379,11 @@ test('new session button lists recent projects, hides projectless folders and st
     await expect(action.locator('path')).toHaveCSS('stroke', colors[1]);
   }
   const armedTicks = await page.evaluate(() => window.pullTicks);
-  await page.mouse.move(center, start - 48, { steps: 4 });
+  if (browserName === 'webkit') await touchThread('touchmove', 48);
+  else await page.mouse.move(center, start - 48, { steps: 4 });
   expect(await page.evaluate(() => window.pullTicks)).toBe(armedTicks);
-  await page.mouse.up();
+  if (browserName === 'chromium') expect(await page.evaluate(() => window.pullMotion.at(-1))).toBe(0);
+  await release();
   await expect(action).toBeHidden(); await expect(picker).toBeHidden();
   const thread = page.locator('#transcript'), dock = page.locator('#composer');
   const dockY = (await dock.boundingBox()).y, threadY = (await thread.boundingBox()).y;
@@ -374,15 +398,15 @@ test('new session button lists recent projects, hides projectless folders and st
     await page.screenshot({ path: testInfo.outputPath('pull-new-session.png') });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await touch.detach();
-  } else { await pull(260); await page.mouse.up(); }
+  } else { await pull(260); await release(); }
   await expect.poll(() => operations.map(x => [x.op, x.sessionId])).toEqual([['new', 'old'], ['newLikeCurrent', 'fresh1']]);
   await expect(page.locator('#project-name')).toHaveText('beta'); await expect(picker).toBeHidden();
-  await page.locator('#back').click(); await page.getByRole('button', { name: 'New session' }).tap();
+  await page.locator('#back').tap(); await page.getByRole('button', { name: 'New session' }).tap();
   await picker.getByRole('button', { name: 'Start without a project' }).tap();
   await expect(picker).toBeHidden();
   expect(operations.map(x => x.op)).toEqual(['new', 'newLikeCurrent', 'newProject']);
   await expect(page.locator('#project-name')).toBeHidden();
-  await page.locator('#back').click();
+  await page.locator('#back').tap();
   await expect(page.locator('.session', { hasText: 'Untitled session' }).last().locator('.session-project')).toHaveCount(0);
   await page.getByRole('button', { name: 'New session' }).tap();
   await expect(picker.getByRole('button', { name: 'Start without a project' })).toBeEnabled();

@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import CoreHaptics
 import os
 
 @main
@@ -13,7 +14,10 @@ private struct ChatWindow: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> ChatController { ChatController() }
     func updateUIViewController(_ controller: ChatController, context: Context) {}
     static func dismantleUIViewController(_ controller: ChatController, coordinator: ()) {
-        controller.browser.configuration.userContentController.removeScriptMessageHandler(forName: "piRemotePull")
+        controller.stopMotion()
+        for name in ["piRemotePull", "piRemotePullMotion"] {
+            controller.browser.configuration.userContentController.removeScriptMessageHandler(forName: name)
+        }
     }
 }
 
@@ -37,6 +41,9 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
     }()
     private let feedback = UISelectionFeedbackGenerator()
     private var lastTick: TimeInterval = -.infinity
+    private var engine: CHHapticEngine?
+    private var motion: CHHapticAdvancedPatternPlayer?
+    private var pauseTimer: Timer?
     private let origin: URL? = {
         #if DEBUG && targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["PI_REMOTE_FIXTURE_PORT"], let port = UInt16(value) {
@@ -59,6 +66,14 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         browser.uiDelegate = self
         browser.addQuoteMenu = { [weak self] in self?.addQuoteMenu($0) }
         browser.configuration.userContentController.add(self, name: "piRemotePull")
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics, let engine = try? CHHapticEngine() {
+            self.engine = engine
+            engine.playsHapticsOnly = true
+            engine.isAutoShutdownEnabled = true
+            engine.resetHandler = { [weak self] in Task { @MainActor in self?.stopMotion() } }
+            browser.configuration.userContentController.add(self, name: "piRemotePullMotion")
+            NotificationCenter.default.addObserver(self, selector: #selector(stopMotion), name: UIApplication.willResignActiveNotification, object: nil)
+        }
         guard let origin else {
             var config = UIContentUnavailableConfiguration.empty()
             config.text = "No Pi Remote host configured"
@@ -95,9 +110,13 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         var address = URLComponents()
         address.scheme = source.protocol; address.host = source.host
         if source.port > 0 { address.port = source.port }
-        guard message.name == "piRemotePull", message.body as? String == "tick", message.frameInfo.isMainFrame,
-              trusted(address.url), trusted(browser.url),
+        guard message.frameInfo.isMainFrame, trusted(address.url), trusted(browser.url),
               browser.window?.windowScene?.activationState == .foregroundActive else { return }
+        if message.name == "piRemotePullMotion", let progress = message.body as? Double, (0...1).contains(progress) {
+            if progress == 0 { stopMotion() } else { updateMotion(Float(progress)) }
+            return
+        }
+        guard message.name == "piRemotePull", message.body as? String == "tick" else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastTick >= 0.025 else { return }
         lastTick = now
@@ -106,6 +125,37 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         #if DEBUG && targetEnvironment(simulator)
         Logger(subsystem: "PiRemote", category: "Pull").debug("Native selection tick")
         #endif
+    }
+
+    private func updateMotion(_ progress: Float) {
+        guard let engine else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastTick >= 1.0 / 60 else { return }
+        lastTick = now
+        do {
+            if motion == nil {
+                try engine.start()
+                let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                    .init(parameterID: .hapticIntensity, value: 0.45),
+                    .init(parameterID: .hapticSharpness, value: 0.12),
+                    .init(parameterID: .attackTime, value: 0.08)
+                ], relativeTime: 0, duration: 30)
+                let player = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: [event], parameters: []))
+                player.loopEnabled = true
+                motion = player
+                try player.start(atTime: CHHapticTimeImmediate)
+                let timer = Timer(timeInterval: 0.12, target: self, selector: #selector(stopMotion), userInfo: nil, repeats: false)
+                RunLoop.main.add(timer, forMode: .common)
+                pauseTimer = timer
+            }
+            try motion?.sendParameters([.init(parameterID: .hapticIntensityControl, value: 0.4 + 0.6 * progress, relativeTime: 0)], atTime: CHHapticTimeImmediate)
+            pauseTimer?.fireDate = Date(timeIntervalSinceNow: 0.12)
+        } catch { stopMotion() }
+    }
+
+    @objc func stopMotion() {
+        pauseTimer?.invalidate(); pauseTimer = nil
+        try? motion?.stop(atTime: CHHapticTimeImmediate); motion = nil
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
