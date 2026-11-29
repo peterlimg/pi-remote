@@ -1227,7 +1227,9 @@ function headingKind(item) {
   const kind = item && sessionKind(item);
   if (!kind) return [];
   const status = sessionActivity(item);
-  return [dressKind(el('span', undefined, 'heading-kind'), kind, 32, status === 'working' ? 'idle' : status)];
+  const icon = dressKind(el('span', undefined, 'heading-kind'), kind, 32, status === 'working' ? 'idle' : status);
+  icon.dataset.status = status;
+  return [icon];
 }
 // Keep older manual choices available while the picker defaults to the approved family.
 function renderSessionIconChoice() {

@@ -471,6 +471,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .document-hidden .bot *, .bot:not(.in-view) * { animation-play-state: paused !important; }
 :is(.session-icon, .heading-kind)[data-kind] { color: var(--kind, var(--muted)); }
 .heading-kind { display: grid; place-items: center; flex-shrink: 0; font-size: 24px; line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .heading-kind[data-status=working] > svg { transform-origin: 50% 85%; animation: header-breathe 3s ease-in-out var(--t) infinite; }
+}
+@keyframes header-breathe {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-1px) scale(1.04, 1.07); }
+}
 #title-kind { display: flex; }
 #title-kind:empty { display: none; }
 .session-icon[data-kind=custom] { font-size: 14px; line-height: 1; }

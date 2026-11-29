@@ -27,7 +27,9 @@ test('activity follows the selected agent through streaming, tools, waiting, com
   const activity = page.locator('#agent-activity'), label = page.locator('#activity-label');
   await expect(activity).toBeHidden();
   await page.evaluate(() => { Math.random = () => 0; });
-  state.status = 'working'; snapshot();
+  const header = page.locator('#title-kind svg');
+  await expect(header).toHaveCSS('animation-name', 'none');
+  state.status = 'working'; client.send(JSON.stringify({ type: 'sessions', sessions: [state, other] })); snapshot();
   await expect(activity).toBeVisible();
   await expect(label).toHaveText('Thinking…');
   await expect(activity).toHaveCSS('color', 'rgb(53, 103, 92)');
@@ -40,6 +42,9 @@ test('activity follows the selected agent through streaming, tools, waiting, com
   const glyph = icon.locator('.bot-figure');
   await expect(glyph).toHaveCSS('animation-name', 'avatar-ponder');
   await expect(icon.locator('.bot-rays')).toBeVisible();
+  await expect(header).toHaveCSS('animation-name', 'header-breathe');
+  const pose = await header.evaluate(el => getComputedStyle(el).transform);
+  await expect.poll(() => header.evaluate(el => getComputedStyle(el).transform)).not.toBe(pose);
   await expect(page.locator('#title-kind .bot-rays')).toHaveCount(0);
   await expect(page.locator('#title-kind .bot-figure')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('#title-kind .bot-eyes')).toHaveCSS('animation-name', 'bot-blink');
@@ -94,6 +99,7 @@ test('activity follows the selected agent through streaming, tools, waiting, com
   await expect(activity).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(header).toHaveCSS('animation-name', 'none');
   await expect(icon).toHaveCSS('animation-name', 'none');
   await expect(glyph).toHaveCSS('animation-name', 'none');
   await expect(icon).toHaveAttribute('data-kind', 'idea');
