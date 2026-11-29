@@ -309,6 +309,9 @@ function haptic() {
   const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('switch', '');
   label.append(input); document.body.append(label); label.click(); label.remove();
 }
+function gestureTick() {
+  if (nativePull) nativePull.postMessage('tick'); else haptic();
+}
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -3914,7 +3917,7 @@ function updateSessionPull(distance) {
     lastPullDistance = Math.min(lastPullDistance, Math.max(0, distance));
     if (distance - lastPullDistance >= 24 || ready && !wasReady) {
       lastPullDistance = distance;
-      if (nativePull) nativePull.postMessage('tick'); else haptic();
+      gestureTick();
     }
   }
   pullAction.toggleAttribute('data-ready', ready);
@@ -4003,9 +4006,9 @@ for (const surface of [$('heading'), $('session-swipe')]) {
 {
   const app = $('app'), main = document.querySelector('main');
   // Safari permits native switch-drag feedback even when a swipe has no click activation.
-  // shortcut: iOS arms switch dragging after 200 ms; reliable fast-swipe feedback needs a native haptics bridge.
+  // Safari arms switch dragging after 200 ms; the iPhone app uses its native tick on release instead.
   const nativeInput = document.createElement('input');
-  if (!navigator.vibrate && matchMedia('(pointer: coarse)').matches && 'switch' in nativeInput) {
+  if (!nativePull && !navigator.vibrate && matchMedia('(pointer: coarse)').matches && 'switch' in nativeInput) {
     const edge = el('div', undefined, 'swipe-haptic-edge'); edge.id = 'swipe-haptic-edge';
     edge.setAttribute('aria-hidden', 'true');
     nativeInput.type = 'checkbox'; nativeInput.setAttribute('switch', ''); nativeInput.tabIndex = -1;
@@ -4029,7 +4032,7 @@ for (const surface of [$('heading'), $('session-swipe')]) {
         edge.style.pointerEvents = 'none'; origin = document.elementFromPoint(x, y)?.closest('button, a, summary'); edge.style.pointerEvents = '';
         nativeInput.checked = false; nativeInput.style.left = x - edge.getBoundingClientRect().left + 'px';
       }
-      const completes = type === 'touchend' && trackingSwipe && main.classList.contains('swiping') && dx > main.offsetWidth / 3;
+      const completes = type === 'touchend' && trackingSwipe && app.classList.contains('swiping') && dx > main.offsetWidth / 3;
       const forwarded = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: event.touches, nativeSwipeHaptic: true });
       (origin || main).dispatchEvent(forwarded);
       if (type === 'touchend' || type === 'touchcancel') {
@@ -4075,7 +4078,7 @@ for (const surface of [$('heading'), $('session-swipe')]) {
     if (!app.classList.contains('swiping')) return resetSwipe();
     // Keep the native edge threshold aligned with Safari's switch feedback.
     const back = dx > (event.nativeSwipeHaptic ? main.offsetWidth / 3 : 72);
-    if (back && !event.nativeSwipeHaptic) haptic();
+    if (back && !event.nativeSwipeHaptic) gestureTick();
     main.style.transition = 'transform .2s ease-out';
     main.style.transform = back ? 'translateX(100%)' : '';
     swipeTimer = setTimeout(() => {

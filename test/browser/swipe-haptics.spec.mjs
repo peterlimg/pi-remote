@@ -49,10 +49,9 @@ for (const standalone of [false, true]) {
     const summary = activity.locator(':scope > summary');
     await summary.evaluate(node => node.scrollIntoView({ block: 'center' }));
     const summaryBounds = await summary.boundingBox(), summaryY = summaryBounds.y + summaryBounds.height / 2;
-    expect(summaryBounds.x).toBeLessThan(24);
     expect(summaryY).toBeGreaterThan(bounds.y);
     expect(summaryY).toBeLessThan(bounds.y + bounds.height);
-    await page.touchscreen.tap(20, summaryY);
+    await summary.tap({ position: { x: 4, y: summaryBounds.height / 2 } });
     await expect(activity).toHaveJSProperty('open', true);
     await expect(input).toBeEnabled();
     await input.evaluate((node, y) => {
@@ -63,7 +62,8 @@ for (const standalone of [false, true]) {
     }, y);
     expect(await page.evaluate(y => document.elementFromPoint(5, y)?.id, y)).toBe('swipe-haptic-input');
     await page.screenshot({ path: testInfo.outputPath('native-swipe-edge.png') });
-    await input.evaluate(node => node.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true, cancelable: true }), { touches: [] })));
+    const nativeReleaseAllowed = await input.evaluate(node => node.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true, cancelable: true }), { touches: [] })));
+    expect(nativeReleaseAllowed).toBe(true);
     await expect(page.locator('#app')).not.toHaveClass(/viewing/);
     await expect(edge).toBeHidden();
     expect(await page.evaluate(() => window.scriptedSwitchClicks)).toBe(1);
@@ -88,6 +88,32 @@ test('Safari receives a trusted drag on the native switch itself', async ({ page
   await page.mouse.move(180, y, { steps: 8 }); await page.mouse.up();
   await expect(input).toBeChecked();
   expect(await page.evaluate(() => window.nativeSwitchChangeTrusted)).toBe(true);
+});
+
+test('the iPhone app sends one native tick on a committed back swipe', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.ticks = [];
+    window.webkit = { messageHandlers: { piRemotePull: { postMessage: value => window.ticks.push(value) } } };
+  });
+  await page.goto('/#token=browser-test-token-only-123456789012345');
+  await page.getByRole('button', { name: /Project Alpha/ }).tap();
+  await expect(page.locator('#app')).not.toHaveClass(/opening/);
+  await expect(page.locator('#swipe-haptic-edge')).toHaveCount(0);
+  const swipe = positions => page.locator('#transcript').evaluate((node, positions) => {
+    const fire = (type, x) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      touches: type === 'touchend' ? [] : [{ clientX: x, clientY: 300 }],
+    }));
+    fire('touchstart', 5);
+    for (const x of positions) fire('touchmove', x);
+    fire('touchend');
+  }, positions);
+  await swipe([160, 40]);
+  await expect(page.locator('#app')).not.toHaveClass(/swiping/);
+  await expect(page.locator('#app')).toHaveClass(/viewing/);
+  expect(await page.evaluate(() => window.ticks)).toEqual([]);
+  await swipe([160, 40, 180]);
+  await expect(page.locator('#app')).not.toHaveClass(/viewing/);
+  expect(await page.evaluate(() => window.ticks)).toEqual(['tick']);
 });
 
 test('non-touch Safari does not get an invisible gesture control', async ({ browser, baseURL }) => {
