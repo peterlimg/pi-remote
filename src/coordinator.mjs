@@ -3,6 +3,7 @@ import { join, dirname, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { secret, equalSecret } from './config.mjs';
+import { validateCommand } from './commands.mjs';
 import { sessionKey, sessionCapability } from './locks.mjs';
 import { planWorkspace, createWorkspace, reviewWorkspace, integrateWorkspace, inspectWorkspace, resolveIntegration } from './task-workspaces.mjs';
 import { encodeTaskInput, parseTaskInput } from './task-input.mjs';
@@ -260,10 +261,10 @@ export class Coordinators {
     }
     return this.publicTask(task, true);
   }
-  beforeCommand(sessionId, command, internal = false) {
-    const task = this.taskForSession(sessionId);
-    if (!task) return;
-    if (!internal) throw publicError('Worker logs are read-only. Send instructions to the coordinator.', 403);
+  assertPhoneWritable(id) {
+    if (this.taskForSession(id)) throw publicError('Worker logs are read-only. Send instructions to the coordinator.', 403);
+  }
+  beforeCommand(task, command) {
     if (!['prompt', 'steer', 'followUp', 'abort'].includes(command.type)) return;
     this.check();
     if (task.workspace?.integration) throw publicError(task.workspace.integration === 'applied'
@@ -389,9 +390,18 @@ export class Coordinators {
       this.changed(task.coordinatorId); throw error;
     }
   }
-  async send(task, command, requestId) {
-    if (!this.service.live.get(task.sessionId) || this.service.live.get(task.sessionId).resumable) await this.service.startWorker(task.sessionId);
-    const result = await this.service.command(task.sessionId, requestId, command, { taskInternal: true });
+  async send(task, input, requestId) {
+    const id = task.sessionId;
+    if (!this.service.live.get(id) || this.service.live.get(id).resumable) await this.service.startWorker(id);
+    const command = validateCommand(input);
+    const result = await this.service.journal.execute(id, requestId, command, async () => {
+      const transition = this.beforeCommand(task, command);
+      try {
+        const value = await this.service.dispatch(id, requestId, command);
+        this.afterCommand(transition, command);
+        return value;
+      } catch (error) { this.failedCommand(transition); throw error; }
+    });
     if (!result.ok) throw publicError('The worker did not acknowledge the command. Inspect its session before retrying.');
     return this.publicTask(task);
   }

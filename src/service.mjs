@@ -267,15 +267,11 @@ export class SessionService extends EventEmitter {
   }
   result(socket, response) { this.bridges.get(socket)?.result(response); }
   changed(id) { this.emit('state', id); this.emit('list'); }
-  async command(id, requestId, input, { taskInternal = false } = {}) {
+  async command(id, requestId, input) {
     const command = validateCommand(input);
-    return this.journal.execute(id, requestId, command, async () => {
-      const task = this.coordination.beforeCommand(id, command, taskInternal);
-      try {
-        const value = await this.dispatch(id, requestId, command);
-        this.coordination.afterCommand(task, command);
-        return value;
-      } catch (error) { this.coordination.failedCommand(task); throw error; }
+    return this.journal.execute(id, requestId, command, () => {
+      this.coordination.assertPhoneWritable(id);
+      return this.dispatch(id, requestId, command);
     });
   }
   async getModels(id) {
@@ -515,7 +511,7 @@ export class SessionService extends EventEmitter {
   }
   async answer(id, requestId, answer) {
     return this.journal.execute(id, requestId, { type: 'answer', answer }, async () => {
-      this.coordination.beforeCommand(id, { type: 'answer' });
+      this.coordination.assertPhoneWritable(id);
       const item = this.live.get(id);
       if (!item) throw new Error('Dialog is no longer active');
       return item.answer(answer);
