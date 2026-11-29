@@ -2506,9 +2506,9 @@ function renderCoordinator(state) {
   }));
   if (tasks.length > 8) slots.append(el('span', '+' + (tasks.length - 8)));
   if (working) summary.push(working + ' working');
-  for (const [states, label] of [[['queued'], 'queued'], [['recovering'], 'recovering'], [['waiting'], 'needs answer'], [['reported'], 'ready'], [['unknown'], 'need inspection']]) {
-    const count = tasks.filter(task => states.includes(task.state)).length;
-    if (count) summary.push(count + ' ' + label);
+  for (const [state, singular, plural = singular] of [['queued', 'queued'], ['recovering', 'recovering'], ['waiting', 'needs answer'], ['reported', 'ready'], ['unknown', 'needs inspection', 'need inspection']]) {
+    const count = tasks.filter(task => task.state === state).length;
+    if (count) summary.push(count + ' ' + (count === 1 ? singular : plural));
   }
   $('coordinator-worker-summary').textContent = summary.join(' · ') || 'No active work';
   $('coordinator-open').title = $('coordinator-worker-summary').textContent;

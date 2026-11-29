@@ -79,7 +79,7 @@ test('worker sheet scopes history and images without disturbing the live parent'
     for (const state of ['completed', 'working', 'waiting', 'unknown']) {
       task.state = state;
       client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
-      await expect(page.locator('#coordinator-worker-summary')).toHaveText(state === 'working' ? '1 working' : state === 'waiting' ? '1 needs answer' : state === 'unknown' ? '1 need inspection' : 'No active work');
+      await expect(page.locator('#coordinator-worker-summary')).toHaveText(state === 'working' ? '1 working' : state === 'waiting' ? '1 needs answer' : state === 'unknown' ? '1 needs inspection' : 'No active work');
       const box = await page.locator('#coordinator-open').boundingBox();
       expect(box.height).toBe(44); expect(box.width).toBeLessThan(145);
       const composer = await page.locator('#composer').boundingBox();
@@ -124,6 +124,9 @@ test('worker sheet scopes history and images without disturbing the live parent'
     }
   }
   const allTasks = parent.coordination.tasks;
+  parent.coordination.tasks = allTasks.map(task => ({ ...task, state: 'unknown' }));
+  client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
+  await expect(page.locator('#coordinator-worker-summary')).toHaveText('2 need inspection');
   parent.coordination.tasks = [task];
   await page.setViewportSize({ width: 390, height: 844 });
   for (const colorScheme of ['light', 'dark']) {
