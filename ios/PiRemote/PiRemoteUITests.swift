@@ -1,8 +1,8 @@
 import XCTest
 
 final class PiRemoteUITests: XCTestCase {
-    @MainActor func testPullInPairedConversation() throws {
-        #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator)
+    @MainActor private func openAlpha() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PI_REMOTE_FIXTURE_PORT"] = "8817"
         app.launch()
@@ -17,6 +17,29 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(alpha.waitForExistence(timeout: 10)); alpha.tap()
         let attach = app.buttons["Add attachments"]
         XCTAssertTrue(attach.waitForExistence(timeout: 5))
+        return app
+    }
+    #endif
+
+    @MainActor func testQuoteInSelectionMenu() throws {
+        #if targetEnvironment(simulator)
+        let app = openAlpha()
+        let passage = app.staticTexts["Run the checks before deploying:"]
+        XCTAssertTrue(passage.waitForExistence(timeout: 5))
+        passage.press(forDuration: 1)
+        let quote = app.descendants(matching: .any)["Quote"].firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Copy"].firstMatch.isHittable)
+        quote.tap()
+        XCTAssertTrue(app.buttons["Remove quote"].waitForExistence(timeout: 5))
+        #else
+        throw XCTSkip("Uses the simulator's loopback fixture, not a live account")
+        #endif
+    }
+
+    @MainActor func testPullInPairedConversation() throws {
+        #if targetEnvironment(simulator)
+        let app = openAlpha(), attach = app.buttons["Add attachments"]
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.69))
         let picker = app.buttons["Start without a project"]
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -170)))

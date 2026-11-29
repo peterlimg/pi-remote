@@ -17,11 +17,23 @@ private struct ChatWindow: UIViewControllerRepresentable {
     }
 }
 
+private final class ChatWebView: WKWebView {
+    var addQuoteMenu: ((UIMenuBuilder) -> Void)?
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        if builder.system == .context { addQuoteMenu?(builder) }
+    }
+}
+
 private final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
-    let browser: WKWebView = {
+    let browser: ChatWebView = {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        return WKWebView(frame: .zero, configuration: config)
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.getElementById('quote-selection')?.style.setProperty('display', 'none')",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        return ChatWebView(frame: .zero, configuration: config)
     }()
     private let feedback = UISelectionFeedbackGenerator()
     private var lastTick: TimeInterval = -.infinity
@@ -45,6 +57,7 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         browser.scrollView.contentInsetAdjustmentBehavior = .never
         browser.navigationDelegate = self
         browser.uiDelegate = self
+        browser.addQuoteMenu = { [weak self] in self?.addQuoteMenu($0) }
         browser.configuration.userContentController.add(self, name: "piRemotePull")
         guard let origin else {
             var config = UIContentUnavailableConfiguration.empty()
@@ -54,6 +67,20 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
             return
         }
         browser.load(URLRequest(url: origin))
+    }
+
+    private func addQuoteMenu(_ builder: UIMenuBuilder) {
+        let quote = UIDeferredMenuElement.uncached { [weak self] complete in
+            guard let self, trusted(browser.url) else { complete([]); return }
+            browser.evaluateJavaScript("document.getElementById('quote-selection')?.hidden === false") { available, _ in
+                guard available as? Bool == true else { complete([]); return }
+                complete([UIAction(title: "Quote") { [weak self] _ in
+                    guard let self, trusted(browser.url) else { return }
+                    browser.evaluateJavaScript("document.getElementById('quote-selection')?.click()")
+                }])
+            }
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: [quote]), atStartOfMenu: .root)
     }
 
     private func trusted(_ url: URL?) -> Bool {
