@@ -588,7 +588,11 @@ function connect() {
       heartbeatTimer = setInterval(() => { if (socket === ws) probe(); }, 20000);
       loadProjects();
       if (supportsSessionSections || listLimit > 20 || searchQuery || listError) loadList();
-      if (selected && !cache.get(selected)?.creation) {
+      if (history.state?.reloadSession) {
+        const { reloadSession, ...rest } = history.state;
+        history.replaceState(rest, '');
+        void selectSession(reloadSession);
+      } else if (selected && !cache.get(selected)?.creation) {
         const id = selected;
         request('watch', { sessionId: id }).then(() => {
           loadUsage(id, 'prefetch');
@@ -982,6 +986,12 @@ async function closeSession(id, closed = true) {
     sessionFeedback(closed ? 'Session closed. History is kept; active work continues.' : 'Session reopened.', closed ? id : undefined);
   } catch (e) { sessionFeedback(e.message); if (selected === id) notice(e.message, id); }
 }
+$('reload-app').addEventListener('click', () => {
+  const unsent = [...drafts.values()].some(Boolean) || quoteDrafts.size || [...imageDrafts.values()].some(images => images.length) || voice?.active || submissions.size || sending.size;
+  if (unsent && !confirm('Reload app? Unsent drafts and attachments in all chats will be lost.')) return;
+  if (selected && !cache.get(selected)?.creation) history.replaceState({ ...history.state, reloadSession: selected }, '');
+  location.reload();
+});
 $('session-close').addEventListener('click', event => confirmCloseSession(selected, event.detail === 0));
 $('session-pin').addEventListener('click', () => {
   document.querySelector('.session-info').open = false;

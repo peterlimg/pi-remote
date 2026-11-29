@@ -3,6 +3,22 @@ import { SessionService } from '../../src/service.mjs';
 import { sessionWindow } from '../../src/client-channel.mjs';
 import { initialState, applyEvent, noteExtensionInput } from '../../src/state.mjs';
 
+test('Reload app warns about unsent text and returns to the open chat', async ({ page }) => {
+  await page.goto('/#token=browser-test-token-only-123456789012345');
+  await page.getByRole('button', { name: /Project Beta/ }).click();
+  await expect(page.locator('#title')).toHaveText('Project Beta');
+  await page.getByRole('combobox', { name: 'Message', exact: true }).fill('Keep this draft');
+  await page.getByLabel('Session details').click();
+  const reload = page.getByRole('button', { name: 'Reload app' });
+  page.once('dialog', dialog => dialog.dismiss());
+  await reload.click();
+  await expect(page.locator('#prompt')).toHaveValue('Keep this draft');
+  page.once('dialog', dialog => dialog.accept());
+  await Promise.all([page.waitForEvent('domcontentloaded'), reload.click()]);
+  await expect(page.locator('#title')).toHaveText('Project Beta');
+  await expect(page.locator('#prompt')).toHaveValue('');
+});
+
 test('sessions sort by your last prompt without jumping during background activity', async ({ page }, testInfo) => {
   let client, scroll, connections = 0, time = Date.now();
   const states = ['Alpha', 'Beta'].map((name, i) => Object.assign(initialState({ id: name, title: `Task ${name}`, cwd: '/projects/app' },
