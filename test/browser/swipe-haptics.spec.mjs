@@ -23,7 +23,8 @@ for (const standalone of [false, true]) {
     await expect(input).toHaveJSProperty('tabIndex', -1);
     expect(await input.evaluate(node => node.switch)).toBe(true);
     const bounds = await edge.boundingBox(), y = bounds.y + bounds.height / 2;
-    expect(bounds.width).toBe(24);
+    const text = await page.locator('#transcript .message.assistant .message-text').first().boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(text.x);
     expect(await page.evaluate(y => document.elementFromPoint(5, y)?.id, y)).toBe('swipe-haptic-input');
     expect(await page.evaluate(() => window.scriptedSwitchClicks)).toBe(1);
 

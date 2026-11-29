@@ -92,6 +92,22 @@ test('mid-turn text appears and sends immediately without queue or steering cont
   await expect(sent).toHaveCount(2);
 });
 
+test('a live update preserves the selected words until they are quoted', async ({ page }) => {
+  const { state, publish } = await messageSession(page);
+  const passage = page.locator('#transcript .message-text p');
+  await passage.evaluate(p => getSelection().setBaseAndExtent(p.firstChild, 15, p.firstChild, 31));
+  const quote = page.getByRole('button', { name: 'Quote selection' });
+  await expect(quote).toBeVisible();
+  state.status = 'idle';
+  state.messages[0].text += ' More words followed.';
+  publish();
+  await expect(page.locator('#abort')).toBeHidden();
+  expect(await page.evaluate(() => getSelection().toString())).toBe('original request');
+  await quote.tap();
+  await expect(page.locator('#quote-excerpt')).toHaveText('original request');
+  await expect(passage).toHaveText(state.messages[0].text);
+});
+
 test('failed text delivery restores the draft, and slash commands do not leave optimistic bubbles', async ({ page }) => {
   const { commands } = await messageSession(page);
   await page.locator('#prompt').fill('Please change direction');

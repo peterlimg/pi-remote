@@ -41,7 +41,13 @@ function atThreadBottom(resizeAllowance = 0) {
 function updateScrollButton() { $('scroll-bottom').hidden = !historyWindow && atThreadBottom(); }
 // Keep the latest message visible when the composer or inline activity changes height.
 let pinnedToBottom = true, transcriptHeight = 0, transcriptWidth = 0, widthAnchor, restoredScrollTop, historyTouch;
+let selectionRenderPending = false;
+function hasTranscriptSelection() {
+  const selection = window.getSelection();
+  return selection && !selection.isCollapsed && $('transcript').contains(selection.anchorNode);
+}
 function scrollHistory(delta) {
+  if (hasTranscriptSelection()) return;
   const box = $('transcript');
   if (delta < 0 && box.scrollTop < 400) loadHistory('before');
   else if (delta > 0 && (historyWindow || historyRequest) && box.scrollHeight - box.scrollTop - box.clientHeight < 400) loadHistory('after');
@@ -92,7 +98,7 @@ $('transcript').addEventListener('toggle', updateScrollButton, true);
 const transcriptObserver = new ResizeObserver(() => {
   const box = $('transcript');
   transcriptHeight = box.clientHeight;
-  if (pinnedToBottom) box.scrollTop = box.scrollHeight;
+  if (pinnedToBottom && !hasTranscriptSelection()) box.scrollTop = box.scrollHeight;
   else if (box.clientWidth !== transcriptWidth && widthAnchor) {
     restoreReadingAnchor(box, widthAnchor);
     restoredScrollTop = box.scrollTop;
@@ -106,7 +112,7 @@ transcriptObserver.observe(activityIndicator);
 // The thread scrolls under the floating dock, so its end spacer reserves the dock's height.
 new ResizeObserver(([{ target }]) => {
   document.documentElement.style.setProperty('--dock-height', `${target.offsetHeight}px`);
-  if (pinnedToBottom) $('transcript').scrollTop = $('transcript').scrollHeight;
+  if (pinnedToBottom && !hasTranscriptSelection()) $('transcript').scrollTop = $('transcript').scrollHeight;
   updateScrollButton();
 }).observe($('dock'));
 new ResizeObserver(([{ target }]) => {
@@ -310,6 +316,7 @@ const el = (tag, text, className) => {
   return node;
 };
 function resetScrollback() {
+  selectionRenderPending = false;
   if (historyTouch?.pulling) dismissSessionPull();
   historyGeneration++; historyWindow = undefined; historyRequest = undefined; historyForward = []; historyError = ''; historyScrollTop = 0; historyTouch = undefined;
 }
@@ -2022,8 +2029,9 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
   if (state.error || $('notice').dataset.sessionId === state.id) notice(state.error, state.id);
   $('transcript').setAttribute('aria-busy', String(!!historyRequest));
   if ((historyWindow || historyRequest) && !historyChanged) historyForward = mergeHistory(historyForward, state.messages);
-  if (historyWindow && !historyChanged) {
-    // Live patches update controls, not the historical DOM or the reader's scroll position.
+  if (hasTranscriptSelection()) selectionRenderPending = true;
+  if (selectionRenderPending || historyWindow && !historyChanged) {
+    // Keep selected text nodes and their native handles in place while controls stay live.
     renderDialog(state); updateControls(); updateScrollButton(); return;
   }
   if (historyWindow) state = { ...state, messages: historyWindow.messages, tools: [] };
@@ -2333,7 +2341,7 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
   // Cards are re-attached on every render, which would reset a scrolled box; show whole drafts instead.
   for (const input of box.querySelectorAll('.assistant-draft textarea')) fitDraft(input);
   renderDiagrams(box, openImage, () => {
-    if (pinnedToBottom) box.scrollTop = box.scrollHeight;
+    if (pinnedToBottom && !hasTranscriptSelection()) box.scrollTop = box.scrollHeight;
     updateScrollButton();
   }, selected);
   clearThreadVideos(keepVideos);
@@ -4041,9 +4049,9 @@ for (const surface of [$('heading'), $('session-swipe')]) {
     const touch = event.touches[0];
     // A right thumb can reach the thread's middle without reaching the left edge.
     trackingSwipe = event.touches.length === 1 && (window.visualViewport?.scale ?? 1) <= 1 && app.classList.contains('viewing') &&
-      (touch.clientX < 24 || event.target.closest('#transcript')) && !sidebarLayout.matches &&
+      (touch.clientX < 24 || event.target.closest('#transcript')) && !sidebarLayout.matches && !hasTranscriptSelection() &&
       !event.target.closest('button, a, input, textarea, summary, dialog, pre, table');
-    if (trackingSwipe && touch.clientX < 24) event.preventDefault();
+    if (trackingSwipe && touch.clientX < 24 && !event.target.closest('.message-text')) event.preventDefault();
     startX = touch.clientX; startY = touch.clientY; dx = 0;
   }, { passive: false });
   main.addEventListener('touchmove', event => {
@@ -4192,6 +4200,11 @@ quoteButton.addEventListener('click', insertQuote);
 $('prompt').addEventListener('click', renderCommands);
 document.addEventListener('selectionchange', () => {
   updateQuoteButton();
+  if (selectionRenderPending && !hasTranscriptSelection()) {
+    selectionRenderPending = false;
+    const state = cache.get(selected);
+    if (state) renderConversation(state, { historyChanged: true });
+  }
   if (document.activeElement === $('prompt')) renderCommands();
 });
 $('composer').addEventListener('focusout', event => {

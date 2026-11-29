@@ -26,12 +26,14 @@ final class PiRemoteUITests: XCTestCase {
         let app = openAlpha()
         let passage = app.staticTexts["Run the checks before deploying:"]
         XCTAssertTrue(passage.waitForExistence(timeout: 5))
-        passage.press(forDuration: 1)
+        passage.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 6, dy: 0)).press(forDuration: 1)
         let quote = app.descendants(matching: .any)["Quote"].firstMatch
         XCTAssertTrue(quote.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Copy"].firstMatch.isHittable)
         quote.tap()
         XCTAssertTrue(app.buttons["Remove quote"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Run"].exists)
         #else
         throw XCTSkip("Uses the simulator's loopback fixture, not a live account")
         #endif
