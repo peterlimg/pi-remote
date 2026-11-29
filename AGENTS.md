@@ -12,6 +12,12 @@ Keep unrelated work out of the commit unless explicitly authorized.
 
 For generated-video delivery to the phone, follow `docs/generated-videos.md`. A Markdown link to a local file is not a download.
 
+## Native iPhone client
+
+The iPhone client lives in this repo at `ios/PiRemote/`. `PiRemote.swift` hosts the shared web UI in a `WKWebView` and handles native haptics. Keep chat UI and pull gesture logic in `web/` so Safari and the app share them.
+
+Web-only changes need no app rebuild. For native changes, rebuild `ios/PiRemote/PiRemote.xcodeproj` and install the updated app on the phone. See [the iPhone client README](ios/PiRemote/README.md) for signing, pairing, and simulator checks. Check physical haptics on an iPhone.
+
 ## Operational commands
 
 Reuse existing project scripts and commands. Do not create temporary wrappers just to bundle execution and verification. For host restarts, use `scripts/restart-and-resume.mjs`, detach it when needed to survive the restart, and check status separately. Write a new script only for a genuine missing capability.
