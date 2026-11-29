@@ -2506,7 +2506,7 @@ function renderCoordinator(state) {
   }));
   if (tasks.length > 8) slots.append(el('span', '+' + (tasks.length - 8)));
   if (working) summary.push(working + ' working');
-  for (const [state, singular, plural = singular] of [['queued', 'queued'], ['recovering', 'recovering'], ['waiting', 'needs answer'], ['reported', 'ready'], ['unknown', 'needs inspection', 'need inspection']]) {
+  for (const [state, singular, plural = singular] of [['queued', 'queued'], ['recovering', 'recovering'], ['waiting', 'needs answer', 'need answers'], ['reported', 'ready'], ['unknown', 'needs inspection', 'need inspection']]) {
     const count = tasks.filter(task => task.state === state).length;
     if (count) summary.push(count + ' ' + (count === 1 ? singular : plural));
   }

@@ -124,9 +124,11 @@ test('worker sheet scopes history and images without disturbing the live parent'
     }
   }
   const allTasks = parent.coordination.tasks;
-  parent.coordination.tasks = allTasks.map(task => ({ ...task, state: 'unknown' }));
-  client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
-  await expect(page.locator('#coordinator-worker-summary')).toHaveText('2 need inspection');
+  for (const [state, summary] of [['waiting', '2 need answers'], ['unknown', '2 need inspection']]) {
+    parent.coordination.tasks = allTasks.map(task => ({ ...task, state }));
+    client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
+    await expect(page.locator('#coordinator-worker-summary')).toHaveText(summary);
+  }
   parent.coordination.tasks = [task];
   await page.setViewportSize({ width: 390, height: 844 });
   for (const colorScheme of ['light', 'dark']) {
