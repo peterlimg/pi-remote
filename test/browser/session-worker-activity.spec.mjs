@@ -141,7 +141,7 @@ test('parent list activity follows owned workers without changing its own agent 
     await expect(page.locator('#abort')).toBeHidden();
     await expect(page.locator('#send')).toBeVisible(); await expect(page.locator('#send')).toBeEnabled();
     await expect(page.locator('#prompt')).toHaveAttribute('placeholder', 'Type / for commands');
-    await expect(page.locator('#title-kind .bot')).toHaveAttribute('data-mood', 'working');
+    await expect(page.locator('#title-kind .bot')).toHaveAttribute('data-mood', 'idle');
     const strip = await page.locator('#session-swipe').boundingBox();
     await page.mouse.move(strip.x + strip.width / 2, strip.y + strip.height / 2); await page.mouse.down();
     await expect(page.locator('#nearby-sessions')).toBeVisible(); await page.mouse.up();

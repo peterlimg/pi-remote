@@ -1223,10 +1223,11 @@ function dressKind(node, kind, size, status, unread = false) {
   node.removeAttribute('aria-hidden'); node.setAttribute('role', 'img'); node.setAttribute('aria-label', kind.label); node.title = kind.label;
   return node;
 }
-// The header leads with the session's bot beside both lines; it shows activity but not unread, since you are reading it.
 function headingKind(item) {
   const kind = item && sessionKind(item);
-  return kind ? [dressKind(el('span', undefined, 'heading-kind'), kind, 32, sessionActivity(item))] : [];
+  if (!kind) return [];
+  const status = sessionActivity(item);
+  return [dressKind(el('span', undefined, 'heading-kind'), kind, 32, status === 'working' ? 'idle' : status)];
 }
 // Keep older manual choices available while the picker defaults to the approved family.
 function renderSessionIconChoice() {

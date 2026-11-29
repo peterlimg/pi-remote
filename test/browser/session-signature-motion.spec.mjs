@@ -75,7 +75,9 @@ test('Signature motion matches the approved prototype in real session rows', asy
   }
   await page.locator('#sessions [data-id=orbit]').focus();
   await page.keyboard.press('Enter');
-  const moon = page.locator('#title-kind .orbit-moon').first();
+  await expect(page.locator('#title-kind .bot')).toHaveAttribute('data-kind', 'orbit');
+  await expect(page.locator('#title-kind .orbit-moon')).toHaveCount(0);
+  const moon = page.locator('#agent-activity .orbit-moon').first();
   const cx = await moon.getAttribute('cx');
   await expect.poll(() => moon.getAttribute('cx')).not.toBe(cx);
   await page.emulateMedia({ reducedMotion: 'reduce' });
