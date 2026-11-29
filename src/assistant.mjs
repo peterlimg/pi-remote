@@ -124,7 +124,7 @@ export class Assistant {
     return { sessionId: this.record.id };
   }
   watchable(id) {
-    return this.record && id !== this.record.id && !this.service.coordination.taskForSession(id) && this.service.independent(id);
+    return this.record && this.service.independent(id);
   }
   viewing(client, sessionId) {
     if (sessionId === null) { this.viewers.delete(client); return; }
