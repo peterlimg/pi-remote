@@ -108,10 +108,14 @@ test('two live sessions stay independent; history, ownership, dedup and disconne
   assert.deepEqual((await reconnected.request('commandResult', { sessionId: agents[1].id, requestId: timeoutId })).value, outcome);
 });
 
-test('session pins are published only after a successful save', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'pi-remote-pins-')), file = join(dir, 'saved.jsonl');
-  writeFileSync(file, JSON.stringify({ type: 'session', id: 'saved', cwd: '/projects/app' }) + '\n');
-  const id = sessionKey(file), pins = join(dir, 'pinned-sessions.json');
+test('session pins persist before publication and do not override project recency', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pi-remote-pins-')), pins = join(dir, 'pinned-sessions.json');
+  const seed = (name, cwd, time) => {
+    const file = join(dir, name + '.jsonl');
+    writeFileSync(file, JSON.stringify({ type: 'session', id: name, cwd, timestamp: new Date(time).toISOString() }) + '\n');
+    return sessionKey(file);
+  };
+  const id = seed('older', '/projects/app', 1000), newer = seed('newer', '/projects/app', 2000), other = seed('other', '/projects/other', 3000);
   const config = loadConfig(dir), host = await startHost({ dir, config, port: 0, roots: [dir], relayUrl: '' });
   let client;
   t.after(async () => { client?.ws.terminate(); await host.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -126,7 +130,11 @@ test('session pins are published only after a successful save', async t => {
     assert.equal(result.error, 'Could not save pinned sessions. Try again.');
     const list = await client.request('list', { query: '/projects/app' });
     assert.equal(list.value.sessions.find(row => row.id === id).pinned, pinned);
+    assert.equal(list.value.sessions[0].id, pinned ? id : newer);
     assert.deepEqual(JSON.parse(readFileSync(pins, 'utf8')), pinned ? [id] : []);
+    assert.deepEqual((await client.request('projects')).value, [
+      { cwd: '/projects/other', sessionId: other }, { cwd: '/projects/app', sessionId: newer }
+    ]);
     rmSync(pins + '.tmp', { recursive: true });
   }
 });

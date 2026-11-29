@@ -18,6 +18,9 @@ function inside(file, dir) {
   return !!rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
 }
 
+const byRecency = (a, b) => b.lastPromptAt - a.lastPromptAt || a.id.localeCompare(b.id);
+const pinnedFirst = (a, b) => b.pinned - a.pinned || byRecency(a, b);
+
 function saveSessionFlag(dir, flag, current, id, enabled) {
   const next = new Set(current), file = join(dir, `${flag}-sessions.json`);
   if (enabled) next.add(id); else next.delete(id);
@@ -144,7 +147,7 @@ export class SessionService extends EventEmitter {
       warnings: this.warnings, allowResume: this.allowResume };
   }
   // Child sessions stay searchable and directly addressable, but are not independent conversations.
-  matches(query = '', includeHelpers = false) {
+  matches(query = '', includeHelpers = false, order = pinnedFirst) {
     if (typeof query !== 'string' || query.length > 500) throw new Error('Invalid session page');
     query = query.trim().toLowerCase();
     const all = new Map([...this.catalog].map(([id, state]) => [id, { ...summary(state), resumable: this.allowResume, pinned: this.pins.has(id) }]));
@@ -163,7 +166,7 @@ export class SessionService extends EventEmitter {
       if (coordination?.role === 'coordinator') item.workersWorking = coordination.tasks.filter(workerRunning).length;
     }
     const matches = visible.filter(item => [item.title, item.cwd, item.preview].join(' ').toLowerCase().includes(query))
-      .sort((a, b) => b.pinned - a.pinned || b.lastPromptAt - a.lastPromptAt || a.id.localeCompare(b.id));
+      .sort(order);
     return { matches, total: visible.length };
   }
   // Not a worker child, a helper run, or Miso itself.
@@ -189,7 +192,7 @@ export class SessionService extends EventEmitter {
   // Projects in most-recently-used order. Each names its newest session as the source for `new`.
   projects() {
     const projects = new Map();
-    for (const item of this.matches('', true).matches) {
+    for (const item of this.matches('', true, byRecency).matches) {
       if (projects.has(item.cwd) || this.tempDirs.some(dir => inside(item.cwd, dir))) continue;
       projects.set(item.cwd, { cwd: item.cwd, sessionId: item.id });
     }
