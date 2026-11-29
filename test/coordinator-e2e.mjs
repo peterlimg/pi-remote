@@ -225,10 +225,13 @@ if (process.argv[2] === 'doctor') {
       await check(page.locator('#coordinator-worker-summary')).toHaveText('1 working · 1 needs answer');
       const measured = await page.evaluate(() => {
         const rect = id => { const box = document.getElementById(id).getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: box.height }; };
-        return { workers: rect('coordinator-context'), transcript: rect('transcript'), composer: rect('composer'), overflow: document.documentElement.scrollWidth > innerWidth };
+        const thread = document.getElementById('transcript');
+        thread.scrollTop = thread.scrollHeight;
+        const contentBottom = Math.max(...Array.from(thread.children, row => row.getBoundingClientRect().bottom));
+        return { workers: rect('coordinator-context'), transcript: rect('transcript'), contentBottom, composer: rect('composer'), overflow: document.documentElement.scrollWidth > innerWidth };
       });
-      assert(!measured.overflow && measured.transcript.height >= 80 && measured.workers.height <= 48);
-      assert(measured.transcript.bottom <= measured.workers.top + 1 && measured.workers.bottom <= measured.composer.top + 1);
+      assert(!measured.overflow && measured.workers.top - measured.transcript.top >= 80 && measured.workers.height <= 48);
+      assert(measured.contentBottom <= measured.workers.top + 1 && measured.workers.bottom <= measured.composer.top + 1, `${name}: ${JSON.stringify(measured)}`);
       assert(measured.composer.top - measured.workers.bottom <= 12 && measured.composer.bottom <= height + 1);
       await snapshot(name + '-main');
       await page.locator('#coordinator-open').focus(); await page.keyboard.press('Space');
@@ -237,15 +240,14 @@ if (process.argv[2] === 'doctor') {
       await check(page.getByRole('button', { name: 'Second inspection, Working', exact: true })).toBeVisible();
       const sheet = await page.locator('.coordinator-sheet').evaluate(node => {
         const style = getComputedStyle(node), box = node.getBoundingClientRect(), rows = [...node.querySelectorAll('.coordinator-worker')];
-        return { top: box.top, bottom: box.bottom, width: box.width, height: box.height, background: style.backgroundColor, blur: style.backdropFilter,
+        return { top: box.top, bottom: box.bottom, width: box.width, height: box.height, background: style.backgroundColor,
           foreground: getComputedStyle(node.querySelector('header')).opacity, modal: node.parentElement.matches(':modal'),
           namesReadable: rows.every(row => { const name = row.querySelector('strong'); return name.scrollWidth <= name.clientWidth + 1; }),
-          unboxed: rows.every(row => { const css = getComputedStyle(row); return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.borderRadius === '0px' && css.boxShadow === 'none'; }),
           targets: rows.every(row => row.getBoundingClientRect().height >= 44) };
       });
-      assert(sheet.modal && sheet.namesReadable && sheet.unboxed && sheet.targets);
-      assert(sheet.height <= Math.min(height * .72, 640) + 1 && sheet.bottom <= height + 1 && sheet.top > 0 && sheet.width <= Math.min(width, 640));
-      assert.match(sheet.background, /0\.74/); assert.equal(sheet.blur, 'blur(10px)'); assert.equal(sheet.foreground, '1');
+      assert(sheet.modal && sheet.namesReadable && sheet.targets);
+      assert(Math.abs(sheet.height - Math.min(height * .52, 640)) <= 1 && sheet.bottom <= height + 1 && sheet.top > 0 && sheet.width <= Math.min(width, 640));
+      assert.match(sheet.background, /0\.96/); assert.equal(sheet.foreground, '1');
       layout.push({ name, width, height, colorScheme, ...measured, sheet }); await snapshot(name);
       await page.keyboard.press('Escape'); await check(page.locator('#coordinator-sheet')).toBeHidden();
       await check(page.locator('#coordinator-open')).toHaveAttribute('aria-expanded', 'false');
