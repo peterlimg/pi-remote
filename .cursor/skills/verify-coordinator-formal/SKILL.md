@@ -42,7 +42,7 @@ Read shortest counterexamples and show the chart in the reader's words. Inspecti
 | Action / boundary | Source to inspect |
 | --- | --- |
 | Initial task, durable mailbox, queued follow-up | `Coordinators.assign`, `queueInput`, `action(message)` in src/coordinator.mjs |
-| Before/after/failed command | `beforeCommand`, `afterCommand`, `failedCommand`: command-ID guard and synchronous ledger writes surrounding awaited dispatch |
+| Before/after/failed command | `Coordinators.send` journals `beforeCommand`, dispatch and `afterCommand`/`failedCommand`; command IDs fence late completions. Phone `command`/`answer` use `assertPhoneWritable` inside their journal actions. |
 | Read receipt / current report / acceptance | `report`, `action(accept)`; extension/coordinator.mjs `context`, `tool_call`, `task_report` |
 | Recorded bodies versus unread input | src/task-input.mjs `encodeTaskInput`; src/history-worker.mjs `taskRecovery` branch scan |
 | Interrupt, check, continue or block | `interrupt`, `advanceTask`, `deliver`, `blockRecovery`; capture generation and recheck after every awaited read/start boundary |

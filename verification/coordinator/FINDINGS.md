@@ -1,6 +1,6 @@
 # Coordinator ordering and bounded recovery
 
-Product source confirmed at `aadc911615378224a69833cf58c3a80683bd9945`; see coverage.json. All seven safety properties and all nine real-host replays pass. All seven independent broken variants are caught by both TLC and code replay, and restored checks pass without modifying product files.
+See `coverage.json` for the reviewed product revision. All seven safety properties and all nine real-host replays pass. All seven independent broken variants are caught by both TLC and code replay, and restored checks pass without modifying product files.
 
 ## Checked promises
 
@@ -38,6 +38,12 @@ Ordinary sessions may now choose useful delegation within the user's authorized 
 The native phone proof verifies actual Pi requests receive the automatic policy, inline override and package-discovered skill, then observes a real skill-file read before scripted dispatch. It also checks simple/no-workers requests create no membership, restricted workers do not inherit delegation skills, and normal tools/model/history remain intact. The SDK replay proof passes. These checks prove prompt/resource delivery and the scripted workflow, not real-model routing quality, obedience or cost savings. Task selection and semantic authorization judgments remain outside the bounded models.
 
 All seven properties, nine real-host replays and seven independent negative controls pass against this source without product changes during verification.
+
+## Session command ownership
+
+Phone commands and dialog answers check worker ownership inside the command journal. Coordinator sends use the same validation, journal key and dispatch operation, but only `Coordinators.send` starts and settles a task transition. The ledger write still precedes the awaited dispatch. Late acknowledgements and failures still check the command ID before updating the task. Neither model needs a new action.
+
+Saved-session registration now indexes the file by its canonical session ID. Saved workers still select role-specific permissions before spawning, and fresh ordinary sessions still load the ordinary session extension. The intervening restore-list changes preserve the same worker IDs and recovery gates; idle display metadata, fresh-session model selection and automatic assistant compaction do not change the modeled task transitions.
 
 ## Negative controls
 
