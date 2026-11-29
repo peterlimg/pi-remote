@@ -37,7 +37,7 @@ test('terminal blocks follow call snapshots and survive reopening from a saved r
   await page.setViewportSize({ width: 320, height: 740 });
   const code = Array.from({ length: 11 }, (_, i) => 'const v' + i + ' = "VERSION";').join('\n');
   const state = initialState({ id: 'terminal', title: 'Check release', cwd: '/project' }, [
-    cleanMessage({ role: 'assistant', content: [{ type: 'toolCall', name: 'codemode', id: 'run', arguments: { code } }] }, 'call')
+    cleanMessage({ role: 'assistant', content: [{ type: 'text', text: 'Checking the release.' }, { type: 'toolCall', name: 'codemode', id: 'run', arguments: {} }] }, 'call')
   ]);
   const base = { toolCallId: 'run', toolName: 'codemode' };
   const calls = [{ name: 'fffind', args: '{}', status: 'ok' }, { name: 'read', args: '{}', status: 'ok' },
@@ -45,10 +45,15 @@ test('terminal blocks follow call snapshots and survive reopening from a saved r
     { name: 'bash', args: '{"command":"node check.mjs"}', status: 'running' }];
   applyEvent(state, { type: 'agent_start' });
   const publish = await open(page, state), block = page.locator('.pi-terminal');
-  await expect(block).toContainText('Waiting to run…');
-  await expect(block.locator('pre').first()).toHaveText(code.split('\n').slice(0, 2).join('\n'));
-  applyEvent(state, { type: 'tool_execution_start', ...base }); publish();
+  await expect(page.locator('#transcript')).toContainText('Checking the release.');
+  await expect(block).toHaveCount(0);
+  applyEvent(state, { type: 'tool_execution_start', ...base });
+  state.messages[0].text = 'The check has started.'; publish();
+  await expect(page.locator('#transcript')).toContainText('The check has started.');
+  await expect(block).toHaveCount(0);
+  state.messages[0].toolCalls = [call('run', code)]; publish();
   await expect(block).toHaveAttribute('data-status', 'working');
+  await expect(block.locator('pre').first()).toHaveText(code.split('\n').slice(0, 2).join('\n'));
   const runningBackground = await block.evaluate(node => getComputedStyle(node).backgroundColor);
   await expect(block.locator('li')).toHaveCount(0);
   applyEvent(state, { type: 'tool_execution_update', ...base, partialResult: { details: { calls } } });

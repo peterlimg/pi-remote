@@ -1787,7 +1787,7 @@ function terminalRun(id, status, source, output, trace, duration, startedAt, tru
     lines('output', body, 2, text => codeOutput ? terminalCode(text, 'pre', 'terminal-output') : el('pre', text, 'terminal-output'));
   }
   if (truncated) block.append(el('small', 'Output shortened for mobile.'));
-  const timing = el('small', status === 'pending' ? 'Waiting to run…' : status === 'working' ? 'Running…' : (status === 'error' ? 'Failed' : 'Complete') + (Number.isFinite(duration) ? ' · Took ' + formatToolDuration(duration) : ''));
+  const timing = el('small', status === 'working' ? 'Running…' : (status === 'error' ? 'Failed' : 'Complete') + (Number.isFinite(duration) ? ' · Took ' + formatToolDuration(duration) : ''));
   if (status === 'working' && Number.isFinite(startedAt)) timing.dataset.terminalStarted = startedAt;
   block.append(timing); return block;
 }
@@ -2094,7 +2094,8 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
     const output = displayPaths((result?.text || live?.text || '').replace(/\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g, ''));
     const trace = result?.trace ?? live?.trace;
     if (codemode) {
-      const source = typeof args?.code === 'string' ? args.code : typeof args === 'string' ? args : input;
+      const source = typeof args?.code === 'string' ? args.code : typeof args === 'string' ? args : input === '{}' ? '' : input;
+      if (status === 'pending' || (status === 'working' && !source?.trim() && !trace?.calls?.length)) return;
       activity = undefined;
       fragment.append(terminalRun(id, status, source, output, Array.isArray(trace?.calls) ? trace : { calls: [] }, durationMs, live?.startedAt, result?.truncated, expanded));
       return;
