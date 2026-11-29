@@ -309,9 +309,12 @@ export class SessionService extends EventEmitter {
     for (const item of this.managedSessions) if (!item.restartSafe) busy.add(item.id);
     return this.starting.size + busy.size;
   }
-  workerSession(meta, options, discardEmpty = false) {
+  freshWorkerSession(cwd, modelCacheKey, options) {
+    return this.workerSession({ cwd, modelCacheKey }, this.coordination.ordinaryOptions(options), true);
+  }
+  workerSession(meta, workerOptions, discardEmpty = false) {
     return new WorkerSession(meta, {
-      dir: this.dir, workerOptions: this.assistant.options(meta, options) ?? this.coordination.options(meta, options), changed: id => { if (this.live.has(id)) this.changed(id); },
+      dir: this.dir, workerOptions, changed: id => { if (this.live.has(id)) this.changed(id); },
       started: item => { if (!item.prepared) this.live.set(item.state.id, item); },
       lifecycle: event => this.emit('lifecycle', event),
       exited: item => {
@@ -393,7 +396,7 @@ export class SessionService extends EventEmitter {
         await this.discardPreparation(previous);
         if (this.stopping || this.prepared !== entry && !entry.claimed) throw new Error('Session preparation was superseded');
         const target = entry.target = source.cwd ? source : this.blankTarget();
-        const item = entry.item = this.workerSession({ cwd: target.cwd, modelCacheKey: key }, { ...this.workerOptions, sessionDir: target.sessionDir }, true);
+        const item = entry.item = this.freshWorkerSession(target.cwd, key, { ...this.workerOptions, sessionDir: target.sessionDir });
         item.prepared = !entry.claimed;
         await this.initializeFresh(item, target.sessionDir);
         if (item.state.status !== 'idle' || item.state.messages.length) throw new Error('Prepared session is not empty and idle');
@@ -443,7 +446,7 @@ export class SessionService extends EventEmitter {
       const args = [...(this.workerOptions.args || [])];
       if (settings?.model) args.push('--model', settings.model);
       if (settings?.thinkingLevel) args.push('--thinking', settings.thinkingLevel);
-      item = this.workerSession({ cwd, modelCacheKey: key }, { ...this.workerOptions, args, sessionDir }, true);
+      item = this.freshWorkerSession(cwd, key, { ...this.workerOptions, args, sessionDir });
       await this.initializeFresh(item, sessionDir, settings);
     } else {
       item.prepared = false;
@@ -488,7 +491,8 @@ export class SessionService extends EventEmitter {
     const actual = await this.view(id);
     if (this.stopping) throw new Error('Pi Remote is stopping');
     if (actual.id !== id || !statSync(actual.cwd).isDirectory()) throw new Error('Invalid saved session');
-    const item = this.workerSession(actual, this.workerOptions);
+    const options = this.assistant.options(actual, this.workerOptions) ?? this.coordination.options(actual, this.workerOptions);
+    const item = this.workerSession(actual, options);
     try {
       const rpcState = await item.start();
       // The saved branch already has image references; get_messages duplicates all base64 over RPC.

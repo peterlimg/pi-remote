@@ -85,11 +85,14 @@ export class Coordinators {
         .map(({ id, sessionId, title, state }) => ({ id, sessionId, title, state })) };
   }
   decorate(state) { const coordination = this.describe(state.id); return coordination ? { ...state, coordination } : state; }
+  ordinaryOptions(options) {
+    return { ...options, args: [...(options.args || []), '-e', sessionExtension], env: { ...options.env, PI_REMOTE_HOME: this.service.dir } };
+  }
   options(meta, options) {
     const owner = this.owners.get(meta.id), task = this.taskForSession(meta.id), record = owner || task;
     if (!record || owner?.mode === 'session') {
       if (!record && /^pi-remote-(coordinator|task)-/.test(basename(meta.file || ''))) throw publicError('Coordinator ownership is unavailable. This session will not start.', 503);
-      return { ...options, args: [...(options.args || []), '-e', sessionExtension], env: { ...options.env, PI_REMOTE_HOME: this.service.dir } };
+      return this.ordinaryOptions(options);
     }
     this.check();
     if (!this.origin) throw publicError('The coordinator host is not ready.', 503);
