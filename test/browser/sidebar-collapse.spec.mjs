@@ -9,12 +9,15 @@ test('horizontal conversation swipes toggle Sessions without changing the draft'
   const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
   const swipe = async (dx, dy, canceled = false) => {
     const { x, y, width } = await page.locator('#transcript').boundingBox();
+    const mainX = () => page.locator('main').evaluate(node => node.getBoundingClientRect().left);
+    const before = await mainX();
     const start = { x: Math.round(x + width - 10), y: Math.round(y + 130) };
     if (dx > 0) start.x = Math.round(x + 12);
     const end = { x: start.x + dx, y: start.y + dy };
     if (cdp) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+      expect(await mainX()).toBeCloseTo(before + (dy ? 0 : dx), 0);
       await cdp.send('Input.dispatchTouchEvent', { type: canceled ? 'touchCancel' : 'touchEnd', touchPoints: [] });
     } else await page.evaluate(({ start, end, canceled }) => {
       const target = document.elementFromPoint(start.x, start.y);
@@ -27,7 +30,9 @@ test('horizontal conversation swipes toggle Sessions without changing the draft'
     }, { start, end, canceled });
   };
   for (const args of [[-30, 0], [-80, 70], [-100, 0, true]]) {
+    const before = (await page.locator('main').boundingBox()).x;
     await swipe(...args);
+    await expect.poll(async () => (await page.locator('main').boundingBox()).x).toBe(before);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   }
   await swipe(-100, 0);

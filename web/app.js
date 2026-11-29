@@ -3680,12 +3680,13 @@ function renderSidebarToggle() {
   $('sidebar').inert = sidebarLayout.matches && collapsed;
 }
 function setSidebarCollapsed(collapsed) {
+  resetSidebarSwipe();
   $('app').classList.toggle('sidebar-collapsed', collapsed);
   renderSidebarToggle();
 }
 sidebarLayout.addEventListener('change', () => {
   resetSwipe();
-  sidebarSwipe = undefined;
+  resetSidebarSwipe();
   if (sidebarLayout.matches && !$('app').classList.contains('viewing')) $('app').classList.remove('sidebar-collapsed');
   renderSidebarToggle();
   fitViewport();
@@ -3696,30 +3697,43 @@ $('sidebar-toggle').addEventListener('click', () => {
 });
 renderSidebarToggle();
 let sidebarSwipe;
+function resetSidebarSwipe() {
+  if (!sidebarSwipe) return;
+  sidebarSwipe.abort(); sidebarSwipe = undefined;
+  $('app').classList.remove('sidebar-dragging');
+  $('app').style.removeProperty('--sidebar-progress');
+}
 $('app').addEventListener('touchstart', event => {
-  sidebarSwipe = undefined;
+  resetSidebarSwipe();
   if (!sidebarLayout.matches || event.touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1 ||
       !event.target.closest('#transcript, #empty, #sidebar') ||
       event.target.closest('button, a, input, textarea, select, label, summary, pre, table, dialog, [popover], [contenteditable], img, video') ||
       window.getSelection()?.isCollapsed === false) return;
-  const touch = event.touches[0];
-  sidebarSwipe = { x: touch.clientX, y: touch.clientY, closed: $('app').classList.contains('sidebar-collapsed') };
+  const app = $('app'), start = event.touches[0], closed = app.classList.contains('sidebar-collapsed');
+  sidebarSwipe = new AbortController();
+  const { signal } = sidebarSwipe;
+  let rail, origin;
+  event.target.addEventListener('touchmove', move => {
+    if (move.touches.length !== 1 || !move.cancelable || (window.visualViewport?.scale ?? 1) > 1 ||
+        window.getSelection()?.isCollapsed === false) return resetSidebarSwipe();
+    const dx = move.touches[0].clientX - start.clientX, dy = Math.abs(move.touches[0].clientY - start.clientY);
+    if (!rail) {
+      if (dy > 8 && Math.abs(dx) < 1.5 * dy) return resetSidebarSwipe();
+      if ((closed ? dx : -dx) <= 8) return;
+      rail = $('sidebar').getBoundingClientRect().width;
+      origin = parseFloat(getComputedStyle(app).gridTemplateColumns);
+      app.classList.add('sidebar-dragging');
+    }
+    move.preventDefault();
+    app.style.setProperty('--sidebar-progress', Math.max(0, Math.min(1, (origin + dx) / rail)));
+  }, { passive: false, signal });
+  event.target.addEventListener('touchend', end => {
+    const dx = end.changedTouches[0].clientX - start.clientX;
+    if (rail && !end.touches.length && (closed ? dx : -dx) >= 72) $('sidebar-toggle').click();
+    else resetSidebarSwipe();
+  }, { signal });
+  event.target.addEventListener('touchcancel', resetSidebarSwipe, { signal });
 }, { passive: true });
-$('app').addEventListener('touchmove', event => {
-  if (!sidebarSwipe) return;
-  const touch = event.touches[0], dx = touch.clientX - sidebarSwipe.x, dy = touch.clientY - sidebarSwipe.y;
-  if (event.touches.length !== 1 || Math.abs(dy) > 8 && Math.abs(dx) < 1.5 * Math.abs(dy)) { sidebarSwipe = undefined; return; }
-  if ((sidebarSwipe.closed ? dx : -dx) > 8 && event.cancelable) event.preventDefault();
-}, { passive: false });
-$('app').addEventListener('touchcancel', () => { sidebarSwipe = undefined; });
-$('app').addEventListener('touchend', event => {
-  const swipe = sidebarSwipe;
-  sidebarSwipe = undefined;
-  if (!swipe || !sidebarLayout.matches || event.touches.length || !event.changedTouches?.length ||
-      (window.visualViewport?.scale ?? 1) > 1 || swipe.closed !== $('app').classList.contains('sidebar-collapsed')) return;
-  const touch = event.changedTouches[0], dx = touch.clientX - swipe.x, dy = touch.clientY - swipe.y;
-  if ((swipe.closed ? dx : -dx) >= Math.max(72, Math.abs(dy) * 1.5)) $('sidebar-toggle').click();
-});
 $('back').addEventListener('click', () => {
   voice?.cancel();
   haptic(); resetSwipe();
@@ -4105,7 +4119,7 @@ for (const surface of [$('heading'), $('session-swipe')]) {
     if (headingGesture) { clearTimeout(headingGesture.timer); headingGesture = undefined; $('session-swipe').classList.remove('pressing', 'dragging'); }
     offsetHeading(0);
     endRowSwipe(false);
-    sidebarSwipe = undefined;
+    resetSidebarSwipe();
     if ($('nearby-sessions').matches(':popover-open')) $('nearby-sessions').hidePopover();
     document.querySelectorAll('.video-actions:popover-open').forEach(menu => menu.hidePopover());
     const settle = done => {
