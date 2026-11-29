@@ -45,6 +45,10 @@ Phone commands and dialog answers check worker ownership inside the command jour
 
 Saved-session registration now indexes the file by its canonical session ID. Saved workers still select role-specific permissions before spawning, and fresh ordinary sessions still load the ordinary session extension. The intervening restore-list changes preserve the same worker IDs and recovery gates; idle display metadata, fresh-session model selection and automatic assistant compaction do not change the modeled task transitions.
 
+## Session pins and project recency
+
+Pin and close requests now publish their membership sets after a successful preferences-file rename. `SessionService.projects` sorts by last prompt and session ID, while conversation lists keep pins first. Neither path writes the task ledger, dispatches worker input or changes a recovery gate. Both coordinator models are unchanged.
+
 ## Negative controls
 
 Each guard is disabled only in disposable source/model copies. The matching code replay fails, then the restored model/code passes.

@@ -1,5 +1,5 @@
 {
-  "syncCommit": "72d097d37f8f3f87ac0b7151bda99c6c7cb496e1",
+  "syncCommit": "0c54a3d0d88f2c3c107b9680d4787391454cbd83",
   "files": [
     "src/coordinator.mjs",
     "src/coordinator-store.mjs",
