@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { startHost } from '../src/host.mjs';
 import { browserPort, browserOrigin } from './browser-config.mjs';
@@ -13,14 +14,20 @@ const dir = mkdtempSync(join(tmpdir(), 'pi-remote-browser-'));
 const config = { ...loadConfig(dir), clientToken: 'browser-test-token-only-123456789012345', bridgeToken: 'browser-test-bridge-token-only-1234567890' };
 const scanRoot = join(dir, 'saved'); mkdirSync(scanRoot);
 for (let i = 0; i < 20; i++) writeFileSync(join(scanRoot, `damaged-${i}.jsonl`), 'invalid JSON\n');
-const host = await startHost({ dir, config, port: browserPort, roots: [scanRoot] });
+const nativePull = process.argv.includes('--native-pull');
+const host = await startHost({ dir, config, port: browserPort, roots: [scanRoot], workerOptions: nativePull ? {
+  bin: process.execPath, prefix: [fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url))]
+} : undefined });
 const agents = [], locks = [];
 for (const title of ['Project Alpha', 'Project Beta']) {
-  const file = join(dir, title + '.jsonl'); writeFileSync(file, '');
+  const cwd = nativePull ? join(dir, title) : '/projects/' + title;
+  if (nativePull) mkdirSync(cwd);
+  const file = join(nativePull ? scanRoot : dir, title + '.jsonl'); writeFileSync(file, '');
   const id = sessionKey(file), instanceId = randomUUID();
   const lock = acquireLock(join(dir, 'locks'), id, { file, instanceId }); locks.push(lock);
   const agent = await socket(browserOrigin.replace('http:', 'ws:') + '/bridge', config.bridgeToken);
-  const state = { id, file, instanceId, cwd: '/projects/' + title, title, status: 'working',
+  const state = { id, file, instanceId, cwd, title, status: 'working',
+    ...(nativePull ? { model: 'test/org/second', modelName: 'Second', thinkingLevel: 'high' } : {}),
     messages: [
       cleanMessage({ role: 'user', content: 'Check the relay config and tell me what to run.' }, 'user-1'),
       cleanMessage({ role: 'assistant', content: [

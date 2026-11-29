@@ -18,6 +18,10 @@ function inside(file, dir) {
   return !!rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
 }
 
+function matchesSettings(state, source) {
+  return (!source?.model || state?.model === source.model) && (!source?.thinkingLevel || state?.thinkingLevel === source.thinkingLevel);
+}
+
 function isHelperSession(state) {
   // Children can have readable names, but keep their generated run directory.
   return /[\\/][a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}[\\/]run-\d+[\\/]session\.jsonl$/i.test(state.file || '') ||
@@ -314,14 +318,14 @@ export class SessionService extends EventEmitter {
       },
     });
   }
-  freshSource(id) {
+  freshSource(id, source) {
     if (this.stopping) throw new Error('Pi Remote is stopping');
     if (id === undefined) {
       if (!this.allowResume) throw new Error('Saved-session resume is disabled locally. Start serve without --no-allow-resume to enable it.');
       if (!this.roots.length) throw new Error('No session directory is configured');
       return {};
     }
-    const source = this.read(id);
+    source ??= this.read(id);
     if (!this.roots.some(root => inside(source.file, root))) throw new Error('Session is outside configured roots');
     // A saved source starts a host-owned worker, the same as resuming it would.
     if (this.live.get(id)?.resumable ?? true) {
@@ -401,12 +405,13 @@ export class SessionService extends EventEmitter {
     const { model, modelName, thinkingLevel, modelCacheKey } = item.state;
     return { model, modelName, thinkingLevel, modelCacheKey, models: entry.models };
   }
-  async newSession(id, requestId) {
+  async newSession(id, requestId, inherit = false) {
     requestKey(requestId);
     if (typeof id !== 'string') throw new Error('Session not found');
-    return this.journal.execute(id, requestId, { type: 'new' }, () => {
-      const source = this.freshSource(id);
-      return this.startFresh(source.cwd, source.sessionDir);
+    return this.journal.execute(id, requestId, { type: inherit ? 'newLikeCurrent' : 'new' }, async () => {
+      const settings = inherit ? await this.view(id) : undefined;
+      const { cwd, sessionDir } = this.freshSource(id, settings);
+      return this.startFresh(cwd, sessionDir, settings);
     });
   }
   async newProject(requestId) {
@@ -416,11 +421,11 @@ export class SessionService extends EventEmitter {
       return this.startFresh();
     });
   }
-  async startFresh(cwd, sessionDir) {
+  async startFresh(cwd, sessionDir, settings) {
     if (this.stopping) throw new Error('Pi Remote is stopping');
     const key = this.freshKey(cwd, sessionDir), entry = this.prepared;
     let item;
-    if (entry?.key === key) {
+    if (entry?.key === key && (!settings || entry.models && matchesSettings(entry.item?.state, settings))) {
       entry.claimed = true; this.prepared = undefined;
       if (entry.item) entry.item.prepared = false;
       try {
@@ -430,15 +435,18 @@ export class SessionService extends EventEmitter {
     }
     if (!item) {
       if (!cwd) ({ cwd, sessionDir } = this.blankTarget());
-      item = this.workerSession({ cwd, modelCacheKey: key }, { ...this.workerOptions, sessionDir }, true);
-      await this.initializeFresh(item, sessionDir);
+      const args = [...(this.workerOptions.args || [])];
+      if (settings?.model) args.push('--model', settings.model);
+      if (settings?.thinkingLevel) args.push('--thinking', settings.thinkingLevel);
+      item = this.workerSession({ cwd, modelCacheKey: key }, { ...this.workerOptions, args, sessionDir }, true);
+      await this.initializeFresh(item, sessionDir, settings);
     } else {
       item.prepared = false;
       this.live.set(item.state.id, item); item.notify();
     }
     return { sessionId: item.state.id, state: structuredClone(item.read()) };
   }
-  async initializeFresh(item, sessionDir) {
+  async initializeFresh(item, sessionDir, settings) {
     const { cwd } = item.state, directory = canonical(sessionDir), existing = new Set();
     try { for (const name of readdirSync(directory)) existing.add(name); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -450,6 +458,9 @@ export class SessionService extends EventEmitter {
         const file = canonical(info.sessionFile);
         if (!inside(file, sessionDir)) throw new Error('New session is outside configured roots');
         if (existing.has(relative(directory, file).split(sep)[0])) throw new Error('Pi did not provide a fresh session');
+        if (!matchesSettings({ model: info.model && `${info.model.provider}/${info.model.id}`, thinkingLevel: info.thinkingLevel }, settings)) {
+          throw new Error('Pi could not start a new session with the current model and reasoning effort.');
+        }
         return { id: sessionKey(file), file, cwd, piSessionId: info.sessionId };
       });
       item.restore(info);

@@ -399,7 +399,7 @@ function request(op, extra = {}) {
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error('No acknowledgement. Check the conversation before sending again.')); }, 35000);
-    const lookup = supportsCommandResults && ['command', 'new', 'newProject', 'resume', 'answer', 'newCoordinator', 'taskAction', 'assistantDraft'].includes(op)
+    const lookup = supportsCommandResults && ['command', 'new', 'newLikeCurrent', 'newProject', 'resume', 'answer', 'newCoordinator', 'taskAction', 'assistantDraft'].includes(op)
       ? { op: 'commandResult', id, sessionId: op === 'newProject' ? 'new-project' : extra.sessionId, requestId: id } : undefined;
     pending.set(id, { resolve, reject, timer, lookup });
     transmit(socket, { op, id, ...extra });
@@ -3608,7 +3608,8 @@ function openProjects() {
 // Without a project, the host starts the session in a new folder it creates.
 async function startInProject(project, id = 'new-' + crypto.randomUUID()) {
   if (cache.get(id)?.creation?.pending) return;
-  const creation = { project, pending: true }, profile = supportsNewPreparation ? newSessionProfiles.get(project?.cwd || '') : undefined;
+  const creation = { project, pending: true };
+  const profile = project?.inherit ? cache.get(project.sessionId) : supportsNewPreparation ? newSessionProfiles.get(project?.cwd || '') : undefined;
   preparation = undefined;
   cache.set(id, { id, title: 'Untitled session', cwd: project?.cwd || '', status: 'starting', messages: [], tools: [], creation,
     model: profile?.model, modelName: profile?.modelName, thinkingLevel: profile?.thinkingLevel, modelCacheKey: profile?.modelCacheKey });
@@ -3616,7 +3617,7 @@ async function startInProject(project, id = 'new-' + crypto.randomUUID()) {
   void selectSession(id);
   $('prompt').focus({ preventScroll: true });
   try {
-    const created = project ? await request('new', { sessionId: project.sessionId }) : await request('newProject');
+    const created = project ? await request(project.inherit ? 'newLikeCurrent' : 'new', { sessionId: project.sessionId }) : await request('newProject');
     if (cache.get(id)?.creation !== creation) return;
     prepareProject(project);
     // Startup already has the ready state; watch keeps it current without another loading screen.
@@ -3913,7 +3914,8 @@ function dismissSessionPull() {
 function finishSessionPull(released) {
   const open = released && pullAction.hasAttribute('data-ready');
   dismissSessionPull();
-  if (open) openProjects();
+  const source = cache.get(selected);
+  if (open && source && !source.creation) void startInProject({ sessionId: selected, cwd: source.cwd, inherit: true });
 }
 // A manual popover: auto light-dismiss would treat the finger lifting after the hold as an outside click.
 document.addEventListener('pointerdown', event => {

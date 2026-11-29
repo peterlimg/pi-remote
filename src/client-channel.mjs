@@ -229,8 +229,8 @@ export function attachClient(socket, service, { pairing } = {}) {
           value = await service.coordination.create(message.sessionId, message.id);
         } else if (message.op === 'taskAction') {
           value = await service.coordination.action(message.sessionId, message.id, message.action, true);
-        } else if (message.op === 'new') {
-          value = await service.newSession(message.sessionId, message.id);
+        } else if (message.op === 'new' || message.op === 'newLikeCurrent') {
+          value = await service.newSession(message.sessionId, message.id, message.op === 'newLikeCurrent');
         } else if (message.op === 'newProject') {
           value = await service.newProject(message.id);
         } else if (message.op === 'resume') {

@@ -291,9 +291,9 @@ test('new session button lists recent projects, hides projectless folders and st
         ws.send(JSON.stringify({ type: 'response', id: packet.id, ok: true,
           value: [...['beta', 'alpha', 'c', 'd', 'e', 'f', 'g'].map((name, i) => ({ cwd: '/Users/me/' + name, sessionId: i ? name : 'old' })),
             { cwd: '/Users/me/.pi/remote/projects/2026-10-11-2133', sessionId: 'blank' }] }));
-      } else if (packet.op === 'new' || packet.op === 'newProject') {
+      } else if (['new', 'newLikeCurrent', 'newProject'].includes(packet.op)) {
         operations.push(packet);
-        const cwd = packet.op === 'new' ? '/Users/me/beta' : '/Users/me/.pi/remote/projects/2026-10-12-0900';
+        const cwd = packet.op === 'newProject' ? '/Users/me/.pi/remote/projects/2026-10-12-0900' : '/Users/me/beta';
         states.push({ id: 'fresh' + operations.length, title: 'Untitled session', cwd, status: 'idle', messages: [] });
         ws.send(JSON.stringify({ type: 'sessions', sessions: states }));
         ws.send(JSON.stringify({ type: 'response', id: packet.id, ok: true, value: { ok: true, value: { sessionId: 'fresh' + operations.length } } }));
@@ -375,10 +375,12 @@ test('new session button lists recent projects, hides projectless folders and st
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await touch.detach();
   } else { await pull(260); await page.mouse.up(); }
-  await expect(picker).toBeVisible(); expect(operations).toHaveLength(1);
+  await expect.poll(() => operations.map(x => [x.op, x.sessionId])).toEqual([['new', 'old'], ['newLikeCurrent', 'fresh1']]);
+  await expect(page.locator('#project-name')).toHaveText('beta'); await expect(picker).toBeHidden();
+  await page.locator('#back').click(); await page.getByRole('button', { name: 'New session' }).tap();
   await picker.getByRole('button', { name: 'Start without a project' }).tap();
   await expect(picker).toBeHidden();
-  expect(operations.map(x => x.op)).toEqual(['new', 'newProject']);
+  expect(operations.map(x => x.op)).toEqual(['new', 'newLikeCurrent', 'newProject']);
   await expect(page.locator('#project-name')).toBeHidden();
   await page.locator('#back').click();
   await expect(page.locator('.session', { hasText: 'Untitled session' }).last().locator('.session-project')).toHaveCount(0);

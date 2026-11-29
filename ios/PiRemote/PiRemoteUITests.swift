@@ -22,8 +22,10 @@ final class PiRemoteUITests: XCTestCase {
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -170)))
         XCTAssertFalse(picker.exists)
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -295)))
-        XCTAssertTrue(picker.waitForExistence(timeout: 3))
-        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Untitled session"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Usage: 32% of context used"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Send message"].exists)
+        XCTAssertFalse(picker.exists)
         XCTAssertTrue(attach.exists)
         #else
         throw XCTSkip("Uses the simulator's loopback fixture, not a live account")

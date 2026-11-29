@@ -243,6 +243,14 @@ test('remote /new creates an independent session in the same working directory',
   await service.command(id, randomUUID(), { type: 'prompt', text: 'hello fresh session' });
   await until(() => service.read(id).messages.some(x => x.text === 'reply: hello fresh session'));
   assert.deepEqual(service.read(oldId).messages, []);
+  await service.command(id, randomUUID(), { type: 'setModel', provider: 'test', modelId: 'org/second' });
+  await service.prepareNew(oldId);
+  const pullId = randomUUID(), pulled = await service.newSession(id, pullId, true);
+  assert.equal(pulled.ok, true);
+  const child = service.read(pulled.value.sessionId);
+  assert.equal(child.cwd, dir); assert.equal(child.model, 'test/org/second'); assert.equal(child.thinkingLevel, 'low');
+  assert.deepEqual(child.messages, []); assert.notEqual(child.id, id);
+  assert.equal((await service.newSession(id, pullId, true)).value.sessionId, child.id);
   await service.live.get(id).worker.close();
   await until(() => service.list().sessions.some(x => x.id === id && x.status === 'saved'));
 });
