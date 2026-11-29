@@ -198,7 +198,8 @@ let token = localStorage.getItem('pi-remote-token') || sessionStorage.getItem('p
 let key = localStorage.getItem('pi-remote-key') || '';
 let videoCache = token ? new VideoCache(JSON.stringify([token, key])) : undefined;
 // Only a browser on the computer itself may skip encryption; the relay must never see plaintext.
-const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const nativePull = window.webkit?.messageHandlers?.piRemotePull;
+const standalone = !!nativePull || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 let loginLinkError = '', homeScreenLogin = false, homeScreenTimer;
 let swipeTimer, trackingSwipe = false, openingAnimation, pendingSwipeRender;
 let switchOrder, switchOrigin, headingGesture, headingSwitching = false, headingNudged = false, lastHeadingTap = 0;
@@ -3887,7 +3888,8 @@ function updateSessionPull(distance) {
   const wasReady = pullAction.hasAttribute('data-ready'), ready = progress >= (wasReady ? .9 : 1);
   lastPullTick = Math.min(lastPullTick, Math.max(0, distance));
   if (distance - lastPullTick >= 24 || ready && !wasReady) {
-    lastPullTick = distance; haptic();
+    lastPullTick = distance;
+    if (nativePull) nativePull.postMessage('tick'); else haptic();
   }
   pullAction.toggleAttribute('data-ready', ready);
   pullAction.lastElementChild.textContent = ready ? 'Release for new session' : 'Pull up for new session';
