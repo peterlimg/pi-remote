@@ -1,29 +1,15 @@
 import { spawn } from 'node:child_process';
-import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { modelList } from './commands.mjs';
 import { RpcEvents } from './rpc-events.mjs';
 
-export class JsonLines {
-  constructor(onValue, max = 8 * 1024 * 1024) { this.decoder = new StringDecoder('utf8'); this.buffer = ''; this.onValue = onValue; this.max = max; }
-  push(chunk) {
-    this.buffer += this.decoder.write(chunk);
-    let index;
-    while ((index = this.buffer.indexOf('\n')) >= 0) {
-      const line = this.buffer.slice(0, index).replace(/\r$/, '');
-      this.buffer = this.buffer.slice(index + 1);
-      if (line.length > this.max) throw new Error('RPC record too large');
-      if (line.trim()) this.onValue(JSON.parse(line));
-    }
-    if (this.buffer.length > this.max) throw new Error('RPC record too large');
-  }
-}
 export class RpcWorker extends EventEmitter {
   constructor(file, cwd, options = {}) {
     super(); this.pending = new Map(); this.stderr = '';
+    const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('PI_REMOTE_')));
     this.process = spawn(options.bin || process.env.PI_REMOTE_PI_BIN || 'pi', [...(options.prefix || []), ...(options.args || []), '--mode', 'rpc', ...(file ? ['--session', file] : ['--session-dir', options.sessionDir])],
-      { cwd, env: { ...process.env, PI_REMOTE_COORDINATOR_ROLE: '', PI_REMOTE_COORDINATOR_URL: '', PI_REMOTE_COORDINATOR_TOKEN: '', ...options.env, PI_REMOTE_WORKER: '1' }, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+      { cwd, env: { ...cleanEnv, ...options.env, PI_REMOTE_WORKER: '1' }, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
     this.exited = new Promise(resolve => this.process.once('close', resolve));
     this.process.stdin.on('error', () => {});
     const parser = new RpcEvents(value => {

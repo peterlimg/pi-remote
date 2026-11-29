@@ -1,18 +1,10 @@
-import { openSync, closeSync, readFileSync, writeFileSync, unlinkSync, realpathSync, renameSync } from 'node:fs';
-import { join, dirname, basename, resolve } from 'node:path';
+import { openSync, closeSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { ensureDir } from './config.mjs';
+import { canonical, writeFileAtomic } from './shared.mjs';
 
-export function canonical(file) {
-  const absolute = resolve(file);
-  try { return realpathSync(absolute); }
-  catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-    const parent = dirname(absolute);
-    if (parent === absolute) throw e;
-    return join(canonical(parent), basename(absolute));
-  }
-}
+export { canonical };
 export function sessionKey(file) { return createHash('sha256').update(canonical(file)).digest('hex'); }
 export function sessionCapability(key, id, nonce) { return createHmac('sha256', key).update(id + ':' + nonce).digest('hex'); }
 export function processExists(pid) {
@@ -34,9 +26,7 @@ export function acquireLock(dir, key, details = {}) {
   return { owner, setWorkerPid(pid) {
     if (!Number.isInteger(pid) || pid < 1) throw new Error('Worker did not start');
     owner.workerPid = pid;
-    const temp = file + '.' + owner.nonce + '.tmp';
-    writeFileSync(temp, JSON.stringify(owner), { mode: 0o600 });
-    renameSync(temp, file);
+    writeFileAtomic(file, JSON.stringify(owner));
   }, release() {
     if (released) return;
     released = true;

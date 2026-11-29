@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync, chmodSync, openSync, closeSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, chmodSync, openSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { writeFileAtomic } from './shared.mjs';
 
 export const dataDir = () => process.env.PI_REMOTE_HOME || join(homedir(), '.pi', 'remote');
 export function secret() { return randomBytes(32).toString('base64url'); }
@@ -51,9 +52,7 @@ export function saveConnection(publicUrl, relay, dir = dataDir()) {
   config.publicUrl = publicUrl;
   config.relayUrl = relay ? publicUrl.replace(/^https:/, 'wss:') : '';
   if (relay && !config.relayUrl.startsWith('wss:')) throw new Error('Relay requires HTTPS');
-  const temp = file + '.' + secret() + '.tmp';
-  writeFileSync(temp, JSON.stringify(config, null, 2), { mode: 0o600 });
-  renameSync(temp, file);
+  writeFileAtomic(file, JSON.stringify(config, null, 2));
 }
 export function originAllowed(origin, allowed) {
   return typeof origin === 'string' && allowed.includes(origin);

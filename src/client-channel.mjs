@@ -42,9 +42,9 @@ export function sessionWindow(service) {
   };
 }
 
-export function attachClient(socket, service, { pairing } = {}) {
+export function attachClient(socket, service, { pairing, coordination, assistant, piUpdate, voicePool, voiceOptions } = {}) {
   let selected, previous, inspection;
-  const voice = new VoiceSession({ ...service.voiceOptions, emit: event => send(socket, { type: 'voice', ...event }) });
+  const voice = new VoiceSession({ ...voiceOptions, ...(voicePool ? { pool: voicePool } : {}), emit: event => send(socket, { type: 'voice', ...event }) });
   const voiceState = sessionId => {
     const state = service.read(sessionId);
     if (sessionId !== selected || state.coordination?.role === 'worker' || !state.model?.startsWith('openai-codex/') ||
@@ -61,12 +61,11 @@ export function attachClient(socket, service, { pairing } = {}) {
   const scroll = sessionWindow(service);
   let busy = 0, closed = false, listTimer, stateTimer;
   let debugBudget = 40, debugBudgetAt = Date.now();
-  // Images staged before send live only as long as this socket; the phone falls back to inline data.
   const uploads = new Map(), videos = new VideoUploads(service.dir);
   let uploadBytes = 0;
-  const withCheckin = state => state.id === service.assistant.id ? { ...state, assistant: service.assistant.checkin() } : state;
+  const withCheckin = state => assistant && state.id === assistant.id ? { ...state, assistant: assistant.checkin() } : state;
   const onList = () => {
-    if (selected && selected === service.assistant.id) onState(selected);
+    if (assistant && selected && selected === assistant.id) onState(selected);
     if (!listTimer) listTimer = setTimeout(() => {
       listTimer = undefined;
       if (closed) return;
@@ -95,7 +94,7 @@ export function attachClient(socket, service, { pairing } = {}) {
         } catch (e) { send(socket, { type: 'workerNotice', sessionId: id, error: e.message }); }
       }, 100);
     }
-    if ((selected === service.assistant.id || selected === id || previous?.coordination?.role === 'worker' && previous.coordination.coordinatorId === id) && previous && !stateTimer) stateTimer = setTimeout(() => {
+    if ((assistant && selected === assistant.id || selected === id || previous?.coordination?.role === 'worker' && previous.coordination.coordinatorId === id) && previous && !stateTimer) stateTimer = setTimeout(() => {
       stateTimer = undefined;
       if (closed || !selected) return;
       try {
@@ -109,7 +108,141 @@ export function attachClient(socket, service, { pairing } = {}) {
   };
   service.on('list', onList); service.on('state', onState);
   protectSocket(socket);
-  send(socket, { type: 'ready', supportsPiUpdate: !!service.piUpdate, supportsPairing: !!pairing, supportsUsage: true, supportsHistory: true, supportsImages: true, supportsCommandResults: true, supportsUploads: true, supportsVideos: true, supportsSessionSections: true, supportsRecentAvailability: true, supportsSessionClosing: true, supportsNewPreparation: true, supportsActivityDebug: true, supportsCoordinator: true, supportsWorkerInspection: true, supportsVoice: true, voiceInput: 'webrtc-buffered', supportsAssistant: true, assistantId: service.assistant.id, pushKey: service.assistant.push?.publicKey, blankDir: service.blankDir }); send(socket, { type: 'sessions', ...list(listOptions) });
+  send(socket, { type: 'ready', supportsPiUpdate: !!piUpdate, supportsPairing: !!pairing, supportsUsage: true, supportsHistory: true, supportsImages: true, supportsCommandResults: true, supportsUploads: true, supportsVideos: true, supportsSessionSections: true, supportsRecentAvailability: true, supportsSessionClosing: true, supportsNewPreparation: true, supportsActivityDebug: true, supportsCoordinator: !!coordination, supportsWorkerInspection: !!coordination, supportsVoice: true, voiceInput: 'webrtc-buffered', supportsAssistant: !!assistant, assistantId: assistant?.id, pushKey: assistant?.push?.publicKey, blankDir: service.blankDir }); send(socket, { type: 'sessions', ...list(listOptions) });
+  const ops = {
+    ping(message) {
+      if (message.viewingSessionId !== undefined) assistant?.viewing(socket, message.viewingSessionId);
+      return { pong: true };
+    },
+    viewing(message) {
+      if (message.viewingSessionId === undefined) throw new Error('Expected a viewed session or null.');
+      assistant?.viewing(socket, message.viewingSessionId);
+      return { viewing: message.viewingSessionId };
+    },
+    voiceStart(message) {
+      const state = voiceState(message.sessionId);
+      return voice.start({ id: message.voiceId, sessionId: message.sessionId, model: state.model, format: message.format, sdp: message.sdp });
+    },
+    voiceCancel(message) {
+      if (typeof message.voiceId !== 'string') throw new Error('Invalid dictation id.');
+      voice.cancel(message.voiceId);
+    },
+    activityDebug(message) {
+      if (!Array.isArray(message.records) || !message.records.length || message.records.length > 20) throw new Error('Invalid activity diagnostics');
+      const now = Date.now(), budget = Math.min(40, debugBudget + (now - debugBudgetAt) / 1000);
+      if (message.records.length > budget) throw new Error('Activity diagnostics are rate limited');
+      const value = writeActivityDebug(service.dir, message.records);
+      debugBudget = budget - message.records.length; debugBudgetAt = now;
+      return value;
+    },
+    ...(pairing ? { pairingCode: () => pairing.issue() } : {}),
+    ...(piUpdate ? {
+      piUpdateStatus: () => piUpdate.status(),
+      piUpdateInstall: message => piUpdate.update(message.version),
+    } : {}),
+    projects: () => service.projects(),
+    prepareNew: message => service.prepareNew(message.sessionId),
+    pin: message => service.pin(message.sessionId, message.pinned),
+    closeSession: message => service.setClosed(message.sessionId, message.closed),
+    list: message => message.limit === undefined ? list(message) : scroll.request(message),
+    async watch(message) {
+      const generation = ++watchGeneration;
+      if (selected !== message.sessionId) { clearInspection(); voice.cancel(); }
+      selected = message.sessionId; previous = undefined;
+      clearTimeout(stateTimer); stateTimer = undefined;
+      const state = withCheckin(await service.view(selected));
+      if (!closed && generation === watchGeneration) {
+        version = 0; previous = structuredClone(state);
+        send(socket, { type: 'snapshot', sessionId: selected, version, state });
+      }
+      return { watching: message.sessionId };
+    },
+    ...(coordination ? {
+      async inspectWorker(message) {
+        if (message.sessionId === null) clearInspection();
+        else {
+          const task = coordination.taskForSession(message.sessionId);
+          if (!task || task.coordinatorId !== selected) throw new Error('This worker does not belong to the selected conversation.');
+          clearInspection();
+          const current = inspection = { id: task.sessionId, version: 0 };
+          const state = await service.view(current.id);
+          if (!closed && inspection === current) {
+            current.previous = structuredClone(state);
+            send(socket, { type: 'workerSnapshot', sessionId: current.id, version: 0, state });
+          }
+        }
+        return { inspecting: message.sessionId };
+      },
+      newCoordinator: message => coordination.create(message.sessionId, message.id),
+      taskAction: message => coordination.action(message.sessionId, message.id, message.action, true),
+    } : {}),
+    history(message) {
+      if (message.sessionId !== selected && message.sessionId !== inspection?.id) throw new Error('Select this session before loading history');
+      return service.history(message.sessionId, message);
+    },
+    image: message => service.getImage(message.sessionId, message.imageId),
+    upload(message) {
+      const [image] = validateImages([message.image]);
+      if (uploads.size >= MAX_IMAGES * 2 || uploadBytes + image.data.length > MAX_IMAGE_BYTES * 3) throw new Error('Too many staged images');
+      const uploadId = randomUUID();
+      uploads.set(uploadId, image); uploadBytes += image.data.length;
+      return { uploadId };
+    },
+    async videoRead(message) {
+      if (message.sessionId !== selected || !previous?.messages?.some(item => ['user', 'assistant'].includes(item.role) &&
+        splitVideoMessage(item.text, item.role).paths.includes(message.path)) &&
+        !await service.historyVideo(selected, message.messageId, message.path)) throw new Error('Video is not attached to this conversation');
+      return readVideo(service.dir, message.path, message.offset);
+    },
+    videoStart: message => videos.start(message.file),
+    videoChunk: message => videos.chunk(message),
+    async videoFinish(message) {
+      const { path } = videos.finish(message.uploadId);
+      const { poster } = await readVideo(service.dir, path);
+      return { path, poster };
+    },
+    videoDiscard: message => { videos.discard(message.uploadId); },
+    usage: message => service.getUsage(message.sessionId, message.includeProvider === true),
+    models: message => service.getModels(message.sessionId),
+    commands: message => service.getCommands(message.sessionId),
+    commandResult: message => service.journal.result(message.sessionId, message.requestId),
+    async command(message) {
+      const images = message.command?.images?.map?.(image => {
+        if (typeof image?.uploadId !== 'string') return image;
+        const staged = uploads.get(image.uploadId);
+        if (!staged) throw new Error('Image upload expired. Attach it again.');
+        return staged;
+      });
+      const value = await service.command(message.sessionId, message.id, videos.command(images ? { ...message.command, images } : message.command));
+      for (const image of message.command?.images || []) {
+        const staged = uploads.get(image?.uploadId);
+        if (staged) { uploads.delete(image.uploadId); uploadBytes -= staged.data.length; }
+      }
+      return value;
+    },
+    ...(assistant ? {
+      assistantDraft(message) {
+        if (selected !== assistant.id || message.sessionId !== assistant.id) throw new Error('Open Miso before changing a draft.');
+        return service.journal.execute(assistant.id, message.id, { type: 'assistantDraft', ...message.action },
+          () => assistant.draftAction(message.action));
+      },
+      pushSubscribe(message) {
+        if (!assistant.push) throw new Error('Notifications are unavailable on this computer.');
+        return assistant.push.subscribe(message.subscription);
+      },
+      pushUnsubscribe(message) {
+        if (!assistant.push) throw new Error('Notifications are unavailable on this computer.');
+        if (typeof message.endpoint !== 'string') throw new Error('Invalid push subscription');
+        return assistant.push.unsubscribe(message.endpoint);
+      },
+      assistant: () => assistant.open(),
+    } : {}),
+    new: message => service.newSession(message.sessionId, message.id, false),
+    newLikeCurrent: message => service.newSession(message.sessionId, message.id, true),
+    newProject: message => service.newProject(message.id),
+    resume: message => service.resume(message.sessionId, message.id),
+    answer: message => service.answer(message.sessionId, message.id, message.answer),
+  };
   socket.on('message', async raw => {
     let message;
     try {
@@ -117,133 +250,15 @@ export function attachClient(socket, service, { pairing } = {}) {
       if (busy >= 8) throw new Error('Too many outstanding requests');
       busy++;
       try {
-        let value;
-        if (message.op === 'ping' || message.op === 'viewing') {
-          if (message.viewingSessionId !== undefined) service.assistant.viewing(socket, message.viewingSessionId);
-          else if (message.op === 'viewing') throw new Error('Expected a viewed session or null.');
-          value = message.op === 'ping' ? { pong: true } : { viewing: message.viewingSessionId };
-        } else if (message.op === 'voiceStart') {
-          const state = voiceState(message.sessionId);
-          value = await voice.start({ id: message.voiceId, sessionId: message.sessionId, model: state.model, format: message.format, sdp: message.sdp });
-        } else if (message.op === 'voiceCancel') {
-          if (typeof message.voiceId !== 'string') throw new Error('Invalid dictation id.');
-          voice.cancel(message.voiceId);
-        } else if (message.op === 'activityDebug') {
-          if (!Array.isArray(message.records) || !message.records.length || message.records.length > 20) throw new Error('Invalid activity diagnostics');
-          const now = Date.now(), budget = Math.min(40, debugBudget + (now - debugBudgetAt) / 1000);
-          if (message.records.length > budget) throw new Error('Activity diagnostics are rate limited');
-          value = writeActivityDebug(service.dir, message.records);
-          debugBudget = budget - message.records.length; debugBudgetAt = now;
-        } else if (message.op === 'pairingCode' && pairing) value = pairing.issue();
-        else if (message.op === 'piUpdateStatus' && service.piUpdate) value = await service.piUpdate.status();
-        else if (message.op === 'piUpdateInstall' && service.piUpdate) value = await service.piUpdate.update(message.version);
-        else if (message.op === 'projects') value = service.projects();
-        else if (message.op === 'prepareNew') value = await service.prepareNew(message.sessionId);
-        else if (message.op === 'pin') value = service.pin(message.sessionId, message.pinned);
-        else if (message.op === 'closeSession') value = service.setClosed(message.sessionId, message.closed);
-        else if (message.op === 'list') value = message.limit === undefined ? list(message) : scroll.request(message);
-        else if (message.op === 'watch') {
-          const generation = ++watchGeneration;
-          if (selected !== message.sessionId) { clearInspection(); voice.cancel(); }
-          selected = message.sessionId; previous = undefined;
-          clearTimeout(stateTimer); stateTimer = undefined;
-          const state = withCheckin(await service.view(selected));
-          if (!closed && generation === watchGeneration) {
-            version = 0; previous = structuredClone(state);
-            send(socket, { type: 'snapshot', sessionId: selected, version, state });
-          }
-          value = { watching: message.sessionId };
-        } else if (message.op === 'inspectWorker') {
-          if (message.sessionId === null) clearInspection();
-          else {
-            const task = service.coordination.taskForSession(message.sessionId);
-            if (!task || task.coordinatorId !== selected) throw new Error('This worker does not belong to the selected conversation.');
-            clearInspection();
-            const current = inspection = { id: task.sessionId, version: 0 };
-            const state = await service.view(current.id);
-            if (!closed && inspection === current) {
-              current.previous = structuredClone(state);
-              send(socket, { type: 'workerSnapshot', sessionId: current.id, version: 0, state });
-            }
-          }
-          value = { inspecting: message.sessionId };
-        } else if (message.op === 'history') {
-          if (message.sessionId !== selected && message.sessionId !== inspection?.id) throw new Error('Select this session before loading history');
-          value = await service.history(message.sessionId, message);
-        } else if (message.op === 'image') {
-          value = await service.getImage(message.sessionId, message.imageId);
-        } else if (message.op === 'upload') {
-          const [image] = validateImages([message.image]);
-          // ponytail: removed drafts stay staged until the socket closes; the cap bounds that leak.
-          if (uploads.size >= MAX_IMAGES * 2 || uploadBytes + image.data.length > MAX_IMAGE_BYTES * 3) throw new Error('Too many staged images');
-          const uploadId = randomUUID();
-          uploads.set(uploadId, image); uploadBytes += image.data.length;
-          value = { uploadId };
-        } else if (message.op === 'videoRead') {
-          if (message.sessionId !== selected || !previous?.messages?.some(item => ['user', 'assistant'].includes(item.role) &&
-            splitVideoMessage(item.text, item.role).paths.includes(message.path)) &&
-            !await service.historyVideo(selected, message.messageId, message.path)) throw new Error('Video is not attached to this conversation');
-          value = await readVideo(service.dir, message.path, message.offset);
-        } else if (message.op === 'videoStart') {
-          value = videos.start(message.file);
-        } else if (message.op === 'videoChunk') {
-          value = videos.chunk(message);
-        } else if (message.op === 'videoFinish') {
-          const { path } = videos.finish(message.uploadId);
-          const { poster } = await readVideo(service.dir, path);
-          value = { path, poster };
-        } else if (message.op === 'videoDiscard') {
-          videos.discard(message.uploadId);
-        } else if (message.op === 'usage') {
-          value = await service.getUsage(message.sessionId, message.includeProvider === true);
-        } else if (message.op === 'models') {
-          value = await service.getModels(message.sessionId);
-        } else if (message.op === 'commands') {
-          value = await service.getCommands(message.sessionId);
-        } else if (message.op === 'commandResult') {
-          value = await service.journal.result(message.sessionId, message.requestId);
-        } else if (message.op === 'command') {
-          const images = message.command?.images?.map?.(image => {
-            if (typeof image?.uploadId !== 'string') return image;
-            const staged = uploads.get(image.uploadId);
-            if (!staged) throw new Error('Image upload expired. Attach it again.');
-            return staged;
-          });
-          value = await service.command(message.sessionId, message.id, videos.command(images ? { ...message.command, images } : message.command));
-          for (const image of message.command?.images || []) {
-            const staged = uploads.get(image?.uploadId);
-            if (staged) { uploads.delete(image.uploadId); uploadBytes -= staged.data.length; }
-          }
-        } else if (message.op === 'assistantDraft') {
-          if (selected !== service.assistant.id || message.sessionId !== service.assistant.id) throw new Error('Open Miso before changing a draft.');
-          value = await service.journal.execute(service.assistant.id, message.id, { type: 'assistantDraft', ...message.action },
-            () => service.assistant.draftAction(message.action));
-        } else if (message.op === 'pushSubscribe' || message.op === 'pushUnsubscribe') {
-          if (!service.assistant.push) throw new Error('Notifications are unavailable on this computer.');
-          if (message.op === 'pushSubscribe') value = service.assistant.push.subscribe(message.subscription);
-          else if (typeof message.endpoint !== 'string') throw new Error('Invalid push subscription');
-          else value = service.assistant.push.unsubscribe(message.endpoint);
-        } else if (message.op === 'assistant') {
-          value = await service.assistant.open();
-        } else if (message.op === 'newCoordinator') {
-          value = await service.coordination.create(message.sessionId, message.id);
-        } else if (message.op === 'taskAction') {
-          value = await service.coordination.action(message.sessionId, message.id, message.action, true);
-        } else if (message.op === 'new' || message.op === 'newLikeCurrent') {
-          value = await service.newSession(message.sessionId, message.id, message.op === 'newLikeCurrent');
-        } else if (message.op === 'newProject') {
-          value = await service.newProject(message.id);
-        } else if (message.op === 'resume') {
-          value = await service.resume(message.sessionId, message.id);
-        } else if (message.op === 'answer') {
-          value = await service.answer(message.sessionId, message.id, message.answer);
-        } else throw new Error('Unsupported operation');
+        const handler = Object.hasOwn(ops, message.op) ? ops[message.op] : undefined;
+        if (!handler) throw new Error('Unsupported operation');
+        const value = await handler(message);
         send(socket, { type: 'response', id: message.id, ok: true, value });
       } finally { busy--; }
     } catch (e) { send(socket, { type: 'response', id: message?.id, ok: false, error: e.message }); }
   });
   socket.once('close', () => {
-    closed = true; service.assistant.viewing(socket, null); clearTimeout(listTimer); clearTimeout(stateTimer); clearInspection();
+    closed = true; assistant?.viewing(socket, null); clearTimeout(listTimer); clearTimeout(stateTimer); clearInspection();
     videos.close(); voice.cancel();
     service.off('list', onList); service.off('state', onState);
   });

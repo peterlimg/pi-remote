@@ -1,4 +1,4 @@
-import { JsonLines } from '../../src/rpc.mjs';
+import { JsonLines } from '../helpers.mjs';
 
 const out = value => process.stdout.write(JSON.stringify(value) + '\n');
 const parser = new JsonLines(command => {

@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, renameSync, openSync, closeSync } from 'node:fs';
+import { readFileSync, writeFileSync, openSync, closeSync } from 'node:fs';
 import { ensureDir } from './config.mjs';
+import { writeFileAtomic } from './shared.mjs';
 import { validateImages } from '../web/images.js';
 
 // Pi handles these in its interactive editor, not in sendUserMessage/RPC prompt.
@@ -86,9 +87,7 @@ export class CommandJournal {
       let result;
       try { result = { ok: true, value: await action() }; }
       catch (e) { result = { ok: false, error: e.message }; }
-      const temp = file + '.tmp';
-      writeFileSync(temp, JSON.stringify({ fingerprint, result, createdAt: Date.now() }), { mode: 0o600 });
-      renameSync(temp, file);
+      writeFileAtomic(file, JSON.stringify({ fingerprint, result, createdAt: Date.now() }));
       return result;
     })();
     this.pending.set(key, promise);

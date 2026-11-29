@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -118,14 +118,15 @@ test('session pins persist before publication and do not override project recenc
   const id = seed('older', '/projects/app', 1000), newer = seed('newer', '/projects/app', 2000), other = seed('other', '/projects/other', 3000);
   const config = loadConfig(dir), host = await startHost({ dir, config, port: 0, roots: [dir], relayUrl: '' });
   let client;
-  t.after(async () => { client?.ws.terminate(); await host.close(); rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { try { chmodSync(dir, 0o700); } catch {} client?.ws.terminate(); await host.close(); rmSync(dir, { recursive: true, force: true }); });
   const origin = `http://127.0.0.1:${host.http.address().port}`;
   client = await socket(origin.replace('http:', 'ws:') + '/ws', config.clientToken, origin);
   const pin = pinned => client.request('pin', { sessionId: id, pinned });
   for (const pinned of [true, false]) {
     assert.equal((await pin(pinned)).ok, true);
-    mkdirSync(pins + '.tmp');
-    const result = await pin(!pinned);
+    chmodSync(dir, 0o500);
+    let result;
+    try { result = await pin(!pinned); } finally { chmodSync(dir, 0o700); }
     assert.equal(result.ok, false);
     assert.equal(result.error, 'Could not save pinned sessions. Try again.');
     const list = await client.request('list', { query: '/projects/app' });
@@ -135,7 +136,6 @@ test('session pins persist before publication and do not override project recenc
     assert.deepEqual((await client.request('projects')).value, [
       { cwd: '/projects/other', sessionId: other }, { cwd: '/projects/app', sessionId: newer }
     ]);
-    rmSync(pins + '.tmp', { recursive: true });
   }
 });
 

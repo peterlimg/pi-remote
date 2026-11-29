@@ -1,13 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const restartScript = fileURLToPath(new URL('../scripts/restart-and-resume.mjs', import.meta.url));
 const stable = value => typeof value === 'string' && /^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(value);
 const newer = (version, current) => stable(version) && stable(current) && version.localeCompare(current, 'en', { numeric: true }) > 0;
 
-export function piUpdater(service) {
+export function piUpdater(service, { restart }) {
   const bin = process.env.PI_REMOTE_PI_BIN || 'pi';
   const pi = (args, timeout) => run(bin, args, { cwd: service.dir, timeout, maxBuffer: 1024 * 1024 });
   const installed = async () => (await pi(['--version'], 10000)).stdout.trim();
@@ -44,10 +42,7 @@ export function piUpdater(service) {
         needsRestart = true;
       }
       job = 'Waiting for a safe restart…';
-      await new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, [restartScript, '--run'], { detached: true, stdio: 'ignore', env: { ...process.env, PI_REMOTE_HOME: service.dir } });
-        child.once('error', reject); child.once('exit', code => code === 0 ? resolve() : reject(new Error('Restart did not finish'))); child.unref();
-      });
+      await restart();
     })().catch(error => {
       console.error('Pi update:', error.message);
       failure = needsRestart ? 'Pi updated, but restart did not finish.' : 'Pi update failed. Check host.log on your computer.';

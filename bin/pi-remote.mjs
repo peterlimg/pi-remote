@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, dataDir } from '../src/config.mjs';
 import { startHost } from '../src/host.mjs';
-import { startRelay } from '../src/relay.mjs';
+import { startRelay } from '../src/relay-server.mjs';
 import { unlockDead, sessionKey } from '../src/locks.mjs';
 import { pairingUrl, pairingQr, mobileUrl, requestPairingCode } from '../src/pairing.mjs';
 import { ensureHost, stopHost, restartHost, hostStatus } from '../src/control.mjs';

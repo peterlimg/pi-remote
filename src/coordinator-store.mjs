@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync, readdirSync, renameSync, mkdirSync, chmodSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, renameSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { sessionKey } from './locks.mjs';
+import { isSessionId, writeFileAtomic } from './shared.mjs';
 
 function validate(data) {
   if (data?.version !== 1 || !Array.isArray(data.coordinators) || !Array.isArray(data.tasks)) throw new Error('Invalid coordinator state');
@@ -34,14 +34,10 @@ function readState(dir) {
 }
 
 export function saveCoordinatorState(dir, coordinator, tasks) {
-  if (!/^[a-f0-9]{64}$/.test(coordinator.id) || tasks.some(task => task.coordinatorId !== coordinator.id)) throw new Error('Invalid session task owner');
+  if (!isSessionId(coordinator.id) || tasks.some(task => task.coordinatorId !== coordinator.id)) throw new Error('Invalid session task owner');
   const folder = join(dir, 'coordinator-tasks'), file = join(folder, coordinator.id + '.json');
   mkdirSync(folder, { recursive: true, mode: 0o700 }); chmodSync(folder, 0o700);
-  const temp = file + '.' + randomUUID() + '.tmp';
-  try {
-    writeFileSync(temp, JSON.stringify({ version: 1, coordinator, tasks }), { flag: 'wx', mode: 0o600 });
-    renameSync(temp, file);
-  } finally { rmSync(temp, { force: true }); }
+  writeFileAtomic(file, JSON.stringify({ version: 1, coordinator, tasks }));
 }
 
 export function loadCoordinatorState(dir) {

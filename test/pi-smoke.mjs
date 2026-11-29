@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { startHost } from '../src/host.mjs';
 import { loadConfig } from '../src/config.mjs';
-import { JsonLines, RpcWorker } from '../src/rpc.mjs';
+import { RpcWorker } from '../src/rpc.mjs';
+import { JsonLines } from './helpers.mjs';
 import { until } from './helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pi-remote-real-'));

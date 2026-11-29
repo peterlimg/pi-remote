@@ -2,17 +2,23 @@ import { createServer } from 'node:http';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig, dataDir, parseObject, equalSecret, send, originAllowed, protectSocket, publicOrigin } from './config.mjs';
 import { acquireLock, processExists, unlockDead } from './locks.mjs';
 import { SessionService } from './service.mjs';
+import { Coordinators } from './coordinator.mjs';
+import { Assistant } from './assistant.mjs';
 import { rootsFromEnv } from './catalog.mjs';
 import { attachClient } from './client-channel.mjs';
 import { serveStatic } from './http.mjs';
-import { connectRelay } from './relay.mjs';
+import { connectRelay } from './relay-client.mjs';
 import { acceptSealed, e2eKey } from './e2e.mjs';
 import { createPairing } from './pairing.mjs';
 import { piUpdater } from './pi-update.mjs';
+import { queueHostRestart } from './control.mjs';
 import { Push } from './push.mjs';
+import { VoicePool } from './voice.mjs';
+import { MAX_WS_PAYLOAD } from './shared.mjs';
 
 export async function startHost(options = {}) {
   const dir = options.dir || dataDir(), config = options.config || loadConfig(dir);
@@ -21,12 +27,22 @@ export async function startHost(options = {}) {
   const relayUrl = options.relayUrl ?? process.env.PI_REMOTE_RELAY_URL ?? config.relayUrl ?? '';
   let lock;
   const pairing = createPairing(config);
-  const service = new SessionService({ dir, roots: options.roots || rootsFromEnv(), allowResume: options.allowResume, workerOptions: options.workerOptions, assistantDelay: options.assistantDelay });
-  if (options.enablePiUpdate && !process.env.PI_OFFLINE && !process.env.PI_SKIP_VERSION_CHECK) service.piUpdate = piUpdater(service);
-  service.coordination.bridgeToken = config.bridgeToken;
-  // A damaged push.json disables notifications, never the host.
-  try { service.assistant.push = new Push(dir, options.allowPushEndpoint ? { allowEndpoint: options.allowPushEndpoint } : {}); }
+  const voicePool = new VoicePool();
+  const voiceOptions = options.voiceOptions;
+  const service = new SessionService({ dir, roots: options.roots || rootsFromEnv(), allowResume: options.allowResume, workerOptions: options.workerOptions });
+  const piUpdate = options.enablePiUpdate && !process.env.PI_OFFLINE && !process.env.PI_SKIP_VERSION_CHECK
+    ? piUpdater(service, { restart: () => queueHostRestart(dir) }) : undefined;
+  let push;
+  try { push = new Push(dir, options.allowPushEndpoint ? { allowEndpoint: options.allowPushEndpoint } : {}); }
   catch (error) { console.error('Push notifications are unavailable:', error.message); }
+  const extensionPaths = {
+    sessionExtension: fileURLToPath(new URL('../extension/index.ts', import.meta.url)),
+    workerExtension: fileURLToPath(new URL('../extension/worker.mjs', import.meta.url)),
+    assistantExtension: fileURLToPath(new URL('../extension/assistant.mjs', import.meta.url))
+  };
+  const assistant = service.use(new Assistant(service, { delay: options.assistantDelay, push, assistantExtension: extensionPaths.assistantExtension }));
+  const coordination = service.use(new Coordinators(service, { bridgeToken: config.bridgeToken, workerExtension: extensionPaths.workerExtension, sessionExtension: extensionPaths.sessionExtension }));
+  const clientDeps = { pairing, coordination, assistant, piUpdate, voicePool, voiceOptions };
   let closing;
   const logStop = message => {
     const line = `${new Date().toISOString()} Pi Remote host ${process.pid}: ${message.replace(/[\r\n]+/g, ' ')}\n`;
@@ -35,11 +51,11 @@ export async function startHost(options = {}) {
   };
   const status = () => ({ protocol: 1, pid: process.pid, execPath: process.execPath, publicUrl, relayUrl,
     relayConnected: disconnectRelay?.connected() ?? false, relayOutdated: disconnectRelay?.outdated() ?? false, closing: !!closing,
-    busyWorkers: service.busyWorkers + Number(!!service.piUpdate?.installing), managedSessions: service.managedSessions });
+    busyWorkers: service.busyWorkers + Number(!!piUpdate?.installing), managedSessions: service.managedSessions });
   const http = createServer((req, res) => {
-    if (req.url === '/_pi/coordinator') { void service.coordination.handle(req, res); return; }
-    if (req.url === '/_pi/assistant') { void service.assistant.handle(req, res); return; }
-    if (!['/_pi/remote', '/_pi/pair', '/_pi/handoff'].includes(req.url)) { serveStatic(req, res); return; }
+    if (req.url === '/_pi/coordinator') { void coordination.handle(req, res); return; }
+    if (req.url === '/_pi/assistant') { void assistant.handle(req, res); return; }
+    if (!['/_pi/remote', '/_pi/pair', '/_pi/handoff'].includes(req.url)) { serveStatic(req, res, undefined, options.extraAssets); return; }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Connection', 'close');
     if (req.headers.origin || !equalSecret(req.headers.authorization, 'Bearer ' + config.bridgeToken)) {
@@ -62,15 +78,14 @@ export async function startHost(options = {}) {
       return;
     }
     if (req.method !== 'GET' && req.method !== 'DELETE') { res.writeHead(405); res.end(); return; }
-    if (req.method === 'DELETE' && req.headers['x-pi-remote-idle-only'] === '1' && (service.busyWorkers || service.piUpdate?.installing)) {
+    if (req.method === 'DELETE' && req.headers['x-pi-remote-idle-only'] === '1' && (service.busyWorkers || piUpdate?.installing)) {
       res.writeHead(409, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(status())); return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(status()));
     if (req.method === 'DELETE') void close('DELETE /_pi/remote').catch(() => {}); // close logs shutdown failures.
   });
-  // Sealed loopback frames add base64 overhead to image prompts.
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 6 * 1024 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD });
   const origins = new Set(['http://127.0.0.1:' + port, 'http://localhost:' + port]);
   origins.add(publicUrl);
   http.on('upgrade', (req, socket, head) => {
@@ -89,9 +104,8 @@ export async function startHost(options = {}) {
           const auth = parseObject(raw);
           if (auth.type !== 'auth' || !equalSecret(auth.token, bridge ? config.bridgeToken : config.clientToken)) throw new Error('Authentication failed');
           if (!bridge) {
-            // Loopback browsers may stay plaintext; anything relayed is sealed in connectRelay.
-            if (auth.e2e === true) acceptSealed(ws, e2eKey(config), sealed => attachClient(sealed, service, { pairing }));
-            else attachClient(ws, service);
+            if (auth.e2e === true) acceptSealed(ws, e2eKey(config), sealed => attachClient(sealed, service, clientDeps));
+            else attachClient(ws, service, { ...clientDeps, pairing: undefined });
             return;
           }
           protectSocket(ws);
@@ -121,7 +135,9 @@ export async function startHost(options = {}) {
   try {
     await new Promise((resolve, reject) => { http.once('error', reject); http.listen(port, '127.0.0.1', resolve); });
     const actualPort = http.address().port;
-    service.coordination.origin = service.assistant.origin = 'http://127.0.0.1:' + actualPort;
+    const localOrigin = 'http://127.0.0.1:' + actualPort;
+    coordination.setOrigin(localOrigin);
+    assistant.setOrigin(localOrigin);
     const locks = join(dir, 'locks');
     const claim = () => acquireLock(locks, 'service', { kind: 'service', port: actualPort });
     try { lock = claim(); }
@@ -140,9 +156,9 @@ export async function startHost(options = {}) {
     }
     // Worker startup must not consume the background host's readiness timeout.
     void service.restore();
-    service.assistant.schedule();
+    assistant.schedule();
     origins.add('http://127.0.0.1:' + actualPort); origins.add('http://localhost:' + actualPort);
-    if (relayUrl) disconnectRelay = connectRelay(service, relayUrl, config.relayToken, { key: e2eKey(config), pairing });
+    if (relayUrl) disconnectRelay = connectRelay(service, relayUrl, config.relayToken, { key: e2eKey(config), ...clientDeps });
   } catch (e) {
     logStop('stopping: error: ' + e.message);
     await service.close(); lock?.release();
@@ -169,5 +185,5 @@ export async function startHost(options = {}) {
       }
     })();
   }
-  return { http, service, status, close };
+  return { http, service, coordination, assistant, status, close };
 }

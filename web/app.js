@@ -1,28 +1,13 @@
-import { patchState, loadedSkill, sessionTitle, taskText, replyAttempts, sessionActivity, sessionGroup, activityOrder, workerRunning } from './protocol.js';
+import { patchState, loadedSkill, sessionTitle, taskText, replyAttempts, sessionActivity, sessionGroup, activityOrder } from './protocol.js';
 import { IMAGE_TYPES, MAX_IMAGES, MAX_IMAGE_BYTES, IMAGE_LIMIT, validateImages } from './images.js';
 import { isVideo, MAX_VIDEO_BYTES, VIDEO_CHUNK_BYTES, VIDEO_LIMIT, videoMessage, splitVideoMessage, VideoCache } from './videos.js';
-import MarkdownIt from './markdown-it.mjs';
+import { el, markdown, displayPaths, formatToolDuration, terminalCode, terminalRun } from './markdown.js';
+import { createAvatarController, statusIcon, botSvg } from './avatars.js';
+import { createPushController } from './push.js';
+import { createActivityDebugger } from './activity-debug.js';
+import { createImageViewer } from './image-viewer.js';
 import { renderDiagrams } from './diagrams.js';
 import { hello, channel, validKey } from './e2e.js';
-const markdown = new MarkdownIt({ html: false }).disable('image');
-// Only disclosure-only lines become markup; all other HTML stays escaped.
-markdown.block.ruler.before('html_block', 'disclosure', (state, start, end, silent) => {
-  if (state.sCount[start] - state.blkIndent >= 4) return false;
-  const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
-  const match = /^(?:(<details(?:\s+open)?\s*>)\s*)?(?:<summary\s*>(.*?)<\/summary\s*>\s*)?(?:(<\/details\s*>)\s*)?$/i.exec(line);
-  if (!match || !line) return false;
-  if (silent) return true;
-  const html = content => { state.push('html_block', '', 0).content = content + '\n'; };
-  if (match[1]) html('<details class="markdown-details"' + (/\sopen[\s>]/i.test(match[1]) ? ' open' : '') + '>');
-  if (match[2] !== undefined) {
-    html('<summary>');
-    const text = state.push('inline', '', 0); text.content = match[2]; text.children = [];
-    html('</summary>');
-  }
-  if (match[3]) html('</details>');
-  state.line = start + 1;
-  return true;
-}, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
 function refreshDiagramTheme() {
   if (!document.querySelector('code.language-mermaid')) return;
   const state = cache.get(selected);
@@ -178,7 +163,6 @@ for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(
 fitViewport();
 const versions = new Map();
 let seen = JSON.parse(localStorage.getItem('pi-remote-seen') || '{}');
-const sessionIcons = new Map(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]'));
 const cache = new Map(), drafts = new Map(), quoteDrafts = new Map(), imageDrafts = new Map(), pending = new Map();
 const modelLists = new Map(), newSessionProfiles = new Map();
 const threadImages = new Map(), threadVideos = new Map(), usageSummaries = new Map();
@@ -213,13 +197,10 @@ const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 const reasoningLevels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 let lastDialog, blankDir, settingsPicker, supportsHistory = false, supportsImages = false, supportsUploads = false, supportsVideos = false, supportsCommandResults = false, allowResume = false, selectedSummary, legacyList;
 let listLimit = 20, searchQuery = '', listMatched = 0, listLoading = true, listError = '', searchTimer, listRequest = 0;
-let pushKey, pushOn = false, pushBusy = false;
 let assistantId, supportsCoordinator = false, supportsWorkerInspection = false, coordinatorRenderKey, coordinatorLog;
 let coordinatorDrag, coordinatorDragAnimation;
 const coordinatorPositions = new Map();
 let supportsSessionSections = false, supportsRecentAvailability = false, recentAvailability = 'online', supportsSessionClosing = false, supportsNewPreparation = false, supportsActivityDebug = false, listSection = 'overview', listGroups, listLoaded = 0, overviewLimit = 20;
-const activityDebug = { page: crypto.randomUUID(), queue: [], sending: false, renders: 0, renderAt: 0,
-  last: undefined, framePending: false, frameDelay: null, frameAt: 0 };
 const listRoot = () => $(listSection === 'overview' ? 'sessions' : 'collection-sessions');
 const submissions = new Map();
 const sending = new Map(), changingReasoning = new Set(), changingFastMode = new Set(), commandCatalog = new Map();
@@ -312,12 +293,6 @@ function haptic() {
 function gestureTick() {
   if (nativePull) nativePull.postMessage('tick'); else haptic();
 }
-const el = (tag, text, className) => {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-};
 function resetScrollback() {
   selectionRenderPending = false;
   if (historyTouch?.pulling) dismissSessionPull();
@@ -562,7 +537,7 @@ function connect() {
       supportsActivityDebug = packet.supportsActivityDebug === true;
       supportsCoordinator = packet.supportsCoordinator === true;
       supportsWorkerInspection = packet.supportsWorkerInspection === true;
-      $('assistant-open').hidden = packet.supportsAssistant !== true; assistantId = packet.assistantId; pushKey = packet.pushKey;
+      $('assistant-open').hidden = packet.supportsAssistant !== true; assistantId = packet.assistantId; pushController.setKey(packet.pushKey);
       if (supportsSessionSections) legacyList = undefined;
       blankDir = typeof packet.blankDir === 'string' ? packet.blankDir : undefined;
       for (const [id, item] of pending) {
@@ -577,7 +552,7 @@ function connect() {
       updateRestartUntil = 0;
       connected = true; reportViewing(); retry = 0; connection('Computer connected'); $('login-error').hidden = true; $('access-warning').hidden = true;
       if (packet.supportsPiUpdate) void checkPiUpdate(ws);
-      void syncPush();
+      void pushController.sync();
       const opening = new URLSearchParams(location.search).get('open');
       if (/^[a-f0-9]{64}$/.test(opening || '')) { history.replaceState(null, '', location.pathname); void selectSession(opening); }
       if (homeScreenLogin) {
@@ -675,7 +650,7 @@ function logout() {
   clearTimeout(homeScreenTimer); homeScreenLogin = false;
   $('home-screen-hint').hidden = true; $('access-warning').hidden = true;
   token = ''; key = ''; localStorage.removeItem('pi-remote-token'); localStorage.removeItem('pi-remote-key'); sessionStorage.removeItem('pi-remote-token');
-  activityDebug.queue = []; activityDebug.last = undefined;
+  activityDebugger.reset();
   for (const images of imageDrafts.values()) releaseImages(images);
   for (const draft of sending.values()) releaseImages(draft.attachments);
   for (const draft of submissions.values()) releaseImages(draft.attachments);
@@ -1043,280 +1018,13 @@ for (const list of [$('sessions'), $('collection-sessions')]) {
   list.addEventListener('touchcancel', () => endRowSwipe(false));
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) endRowSwipe(false); });
-// Each kind is a bot on a 32px grid: the same body-and-eyes construction, told apart by shape and accessory.
-// [label, body, eyes [x, y, scale], drawn behind the body, drawn in front]; style.css gives each kind its colour.
-const botStar = (x, y, r) => `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;
-// [label, body, eyes, behind the body, in front, shown only while working: each bot's own job].
-const sessionKinds = {
-  review: ['Review', '<rect x="4" y="7" width="24" height="21" rx="7"/>', [[11.5, 17], [20.5, 17]], ''],
-  fix: ['Fix', '<circle cx="16" cy="19" r="11"/>', [[11.5, 19], [20.5, 19]],
-    '<g class="bot-antenna"><path class="bot-stalk" d="M11 9 8 3.5"/><circle class="bot-body" cx="8" cy="3.5" r="2"/></g><g class="bot-antenna bot-right"><path class="bot-stalk" d="M21 9l3-5.5"/><circle class="bot-body" cx="24" cy="3.5" r="2"/></g>', '',
-    '<path class="bot-spark" d="M4.5 1.5 3 0M5 5H3M27.5 1.5 29 0M27 5h2"/>'],
-  research: ['Research', '<rect x="3" y="8" width="26" height="21" rx="10.5"/>', [[12, 18], [20, 18]], '', '', '<circle class="bot-scan" cx="16" cy="18" r="6"/>'],
-  build: ['Build', '<rect x="4" y="11" width="24" height="18" rx="6"/>', [[11.5, 20], [20.5, 20]], '',
-    '<path class="bot-accent" d="M7 12a9 8 0 0 1 18 0ZM4.5 11h23a1.5 1.5 0 0 1 0 3h-23a1.5 1.5 0 0 1 0-3Z"/>',
-    '<g class="bot-hammer"><path class="bot-handle" d="M28 28 31 18"/><rect class="bot-accent" x="27" y="14" width="7.5" height="4.2" rx="1" transform="rotate(18 30.7 16)"/></g>'],
-  idea: ['Idea', '<circle cx="16" cy="20" r="10"/>', [[12, 20], [20, 20]], '<path class="bot-stalk" d="M16 10V6.5"/><circle class="bot-bulb" cx="16" cy="4.5" r="3"/>', '',
-    '<path class="bot-rays" d="M16-1.2v-1.6M11.3.6l-1.1-1.1M20.7.6l1.1-1.1M10 4.5H8.4M22 4.5h1.6"/>'],
-  notes: ['Notes', '<rect x="5" y="8" width="22" height="20" rx="6"/>', [[11.5, 18], [20.5, 18]], '',
-    '<ellipse class="bot-accent" cx="14" cy="8.5" rx="10" ry="3.6" transform="rotate(-8 14 8.5)"/><circle class="bot-accent" cx="10" cy="5.2" r="1.6"/>',
-    '<path class="bot-scribble" d="M7 31.5q2-2.4 4 0t4 0 4 0 4 0"/><g class="bot-pencil"><path class="bot-pencil-body" d="m24 30 6.5-6.5 2 2L26 32l-2.6.6Z"/></g>'],
-  test: ['Test', '<path d="M12 3h8a1 1 0 0 1 0 2h-1v6.5l7.6 12.6A3 3 0 0 1 24 28.5H8a3 3 0 0 1-2.6-4.4L13 11.5V5h-1a1 1 0 0 1 0-2Z"/>', [[13.5, 18, .85], [18.5, 18, .85]], '',
-    '<path class="bot-accent" d="M6.6 22.5h18.8l1.2 2a2.6 2.6 0 0 1-2.3 3.9H7.7a2.6 2.6 0 0 1-2.3-3.9Z"/>',
-    '<g class="bot-bubbles"><circle cx="15" cy="1.5" r="1.4"/><circle cx="17.8" cy="0" r="1"/><circle cx="16" cy="-2" r=".8"/></g>'],
-  ship: ['Ship', '<path d="M16 3c5.5 3.2 8.5 8.5 8.5 14.5V24a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-6.5C7.5 11.5 10.5 6.2 16 3Z"/>', [[12.8, 16, .85], [19.2, 16, .85]],
-    '<path class="bot-accent" d="M8.5 17 4 22.5V27l4.5-2.5ZM23.5 17l4.5 5.5V27l-4.5-2.5Z"/>', '',
-    '<g class="bot-flame"><path class="bot-flame-out" d="M11.5 27h9c0 3.2-2.2 5.8-4.5 7-2.3-1.2-4.5-3.8-4.5-7Z"/><path class="bot-flame-in" d="M13.5 27h5c0 1.8-1.2 3.3-2.5 4-1.3-.7-2.5-2.2-2.5-4Z"/></g>'],
-  tidy: ['Tidy', '<circle cx="16" cy="19" r="10.5"/>', [[12, 19], [20, 19]], '',
-    `<path class="bot-accent" d="M8 14.5c1.5-5.5 6.5-8 11.5-6.5 2.4.7 4.2 2.3 5 4.4-4.6-1.8-10.4-1.4-16.5 2.1Z"/><path class="bot-star" d="${botStar(26, 7, 2.6)}"/>`,
-    `<path class="bot-sparkle" d="${botStar(4.5, 9, 3)}"/><path class="bot-sparkle" d="${botStar(29, 15, 2.4)}"/><path class="bot-sparkle" d="${botStar(6, 27, 2)}"/>`],
-  data: ['Data', '<path d="M6 8c0-1.9 4.5-3.5 10-3.5S26 6.1 26 8v16.5c0 1.9-4.5 3.5-10 3.5S6 26.4 6 24.5Z"/>', [[12.5, 21.5, .9], [19.5, 21.5, .9]], '',
-    '<ellipse class="bot-accent" cx="16" cy="8" rx="10" ry="3.5"/><path class="bot-band" d="M6 14.5c0 2 4.5 3.6 10 3.6s10-1.6 10-3.6"/>',
-    '<ellipse class="bot-spin" cx="16" cy="8" rx="6.5" ry="2"/>'],
-  guard: ['Guard', '<path d="M16 3.5 26.5 7v8.5C26.5 22 22 26.5 16 28.5 10 26.5 5.5 22 5.5 15.5V7Z"/>', [[12, 15], [20, 15]], '',
-    '<path class="bot-chevron" d="m12 21.5 4 2.5 4-2.5"/>',
-    '<path class="bot-pulse" d="M16 3.5 26.5 7v8.5C26.5 22 22 26.5 16 28.5 10 26.5 5.5 22 5.5 15.5V7Z"/>'],
-  chat: ['Chat', '<path d="M6 6h20a3.5 3.5 0 0 1 3.5 3.5v11A3.5 3.5 0 0 1 26 24H15l-6 5v-5H6a3.5 3.5 0 0 1-3.5-3.5v-11A3.5 3.5 0 0 1 6 6Z"/>', [[12, 13.5], [20, 13.5]], '', '',
-    '<g class="bot-typing"><circle cx="12" cy="19.5" r="1.3"/><circle cx="16" cy="19.5" r="1.3"/><circle cx="20" cy="19.5" r="1.3"/></g>'],
-  design: ['Design', '<rect x="5" y="9" width="22" height="19" rx="7"/>', [[11.5, 18.5], [20.5, 18.5]],
-    '<g class="bot-swatches"><rect x="7" y="3.5" width="5" height="9" rx="2.5" fill="#ff6b9a"/><rect x="13.5" y="2" width="5" height="10" rx="2.5" fill="#ffd84d"/><rect x="20" y="3.5" width="5" height="9" rx="2.5" fill="#5fb3ff"/></g>'],
-  ops: ['Ops', '<rect x="5" y="9" width="22" height="19" rx="7"/>', [[11.5, 18.5], [20.5, 18.5]], '<path class="bot-headset" d="M6 17v-3a10 10 0 0 1 20 0v3"/>',
-    '<rect class="bot-accent" x="2.5" y="14.5" width="4.5" height="7" rx="2"/><rect class="bot-accent" x="25" y="14.5" width="4.5" height="7" rx="2"/><path class="bot-headset" d="M27 21.5c0 3.8-2.8 5.8-6.5 5.8"/><circle class="bot-accent" cx="20" cy="27.3" r="1.5"/>',
-    '<g class="bot-gear"><circle class="bot-gear-teeth" cx="4" cy="4.5" r="2.6"/><circle class="bot-gear-hole" cx="4" cy="4.5" r="1"/></g>'],
-  pip: ['Pip', '<rect x="5" y="9" width="22" height="20" rx="8"/>', [[12, 19], [20, 19]],
-    '<g class="character-antenna"><path class="bot-stalk" d="M16 10V7l-5-3.5"/><circle class="bot-body" cx="11" cy="3.5" r="2"/></g>', '',
-    '<path class="character-signal" d="M6 3H4M8 0 7-1M13 0l1-1"/>'],
-  sprout: ['Sprout', '<rect x="4" y="10" width="24" height="19" rx="9"/>', [[12, 19], [20, 19]],
-    '<path class="bot-stalk" d="M16 11V6"/><path class="bot-body character-leaf character-leaf-left" d="M16 7C10 7 7 4 8 1c5 0 8 2 8 6Z"/><path class="bot-accent character-leaf character-leaf-right" d="M16 8c0-5 3-7 8-7 0 4-3 7-8 7Z"/>', '',
-    '<g class="character-seeds"><circle class="character-seed" cx="9" cy="5" r="1"/><circle class="character-seed" cx="23" cy="7" r=".8"/></g>'],
-  bun: ['Bun', '<circle cx="16" cy="20" r="10"/>', [[12, 20], [20, 20]],
-    '<g class="character-ear"><rect class="bot-body" x="8" y="2" width="5" height="13" rx="2.5"/></g><g class="character-ear character-ear-right"><rect class="bot-body" x="19" y="4" width="5" height="11" rx="2.5"/></g>'],
-  mochi: ['Mochi', '<path d="M16 10C8 10 2 16 2 23c0 5 6 7 14 7s14-2 14-7c0-7-6-13-14-13Z"/>', [[11.5, 21], [20.5, 21]], ''],
-  pebble: ['Pebble', '<path d="M12 5h6c3.5 0 5.5 2 7 5l3 9c1.5 5-1.5 10-7 10H10c-5 0-8-4-6.5-9l4-11C8.3 6.5 9.6 5 12 5Z"/>', [[12, 18.5], [20, 18.5]], '', '',
-    '<g class="character-orbit"><circle cx="3" cy="13" r="1"/><circle cx="29" cy="21" r=".8"/></g>'],
-  wisp: ['Wisp', '<path d="M16 5C22.6 5 26 10 26 17v7H6v-7C6 10 9.4 5 16 5Z"/>', [[12, 17.5], [20, 17.5]], '',
-    '<path class="bot-body character-tail" d="M6 23h20v4Q24 31 21 27Q18 32 15 28Q12 32 9 28Q6 31 6 27Z"/>'],
-  miso: ['Miso', '<rect x="5" y="10" width="22" height="19" rx="8"/>', [[12, 19], [20, 19]],
-    '<path class="character-cat-tail" d="M24 26c10 1 8-10 3-7"/><g class="character-cat-ear"><path class="bot-body" d="M6 14 5 3Q7 1 13 10Z"/></g><g class="character-cat-ear character-cat-ear-right"><path class="bot-body" d="m19 10 6-8q3 1 1 12Z"/></g>'],
-  puff: ['Puff', '<path d="M8 28C3 28 1 24 3 20C0 15 5 10 9 11C10 4 20 3 23 10C29 9 32 15 28 20C31 24 28 28 24 28Z"/>', [[12, 20], [20, 20]],
-    '<g class="character-cloud-puff"><circle class="bot-body" cx="5" cy="20" r="4"/></g><g class="character-cloud-puff character-cloud-puff-right"><circle class="bot-body" cx="27" cy="21" r="3.5"/></g>'],
-  moss: ['Moss', '<path d="M3 20Q2 9 8 8Q13 6 16 12Q19 6 24 8Q30 9 29 20Q32 30 16 30Q0 30 3 20Z"/>', [[10, 15.5], [22, 15.5]],
-    '<g class="character-frog-foot"><ellipse class="bot-body" cx="6" cy="29.5" rx="4" ry="2"/></g><g class="character-frog-foot character-frog-foot-right"><ellipse class="bot-body" cx="26" cy="29.5" rx="4" ry="2"/></g>'],
-  jelly: ['Jelly', '<path d="M4 20C4 10 8 4 16 4s12 6 12 16Q22 23 16 21Q10 23 4 20Z"/>', [[12, 15], [20, 15]],
-    '<path class="character-tentacle" d="M9 19v5q-4 4 0 7"/><path class="character-tentacle character-tentacle-middle" d="M16 20v6q4 2 0 5"/><path class="character-tentacle character-tentacle-right" d="M23 19v6q-4 2 0 6"/>'],
-  nim: ['Nim', '<ellipse cx="16" cy="19" rx="8" ry="10"/>', [[12.5, 18], [19.5, 18]],
-    '<g class="character-wing"><path class="bot-accent" d="M10 18C2 10-1 13 2 21c-3 5 2 8 8 3Z"/></g><g class="character-wing character-wing-right"><path class="bot-accent" d="M22 18c8-8 11-5 8 3 3 5-2 8-8 3Z"/></g><path class="bot-stalk" d="m13 10-2-5m8 5 2-5"/>'],
-  zig: ['Zig', '<path d="M16 5q2 0 4 4l8 15q2 5-3 5H7q-5 0-3-5l8-15q2-4 4-4Z"/>', [[12, 21], [20, 21]],
-    '<g class="character-zig-foot"><rect class="bot-body" x="7" y="26" width="7" height="5" rx="2"/></g><g class="character-zig-foot character-zig-foot-right"><rect class="bot-body" x="18" y="26" width="7" height="5" rx="2"/></g>'],
-  stella: ['Stella', '<path d="M14.3 3.9Q16 1 17.7 3.9l3.4 6.5 7.2 1Q31.5 12 29 14.5l-5.3 5.1 1.3 7.3Q25.6 30.5 22.5 29L16 25.6 9.5 29Q6.4 30.5 7 26.9l1.3-7.3L3 14.5Q.5 12 3.7 11.4l7.2-1Z"/>', [[12, 18], [20, 18]], '', '',
-    '<g class="character-stardust"><path d="M3 2v4M1 4h4M29 26v4M27 28h4"/></g>'],
-  luna: ['Luna', '<path d="M25 3C17 1 8 4 4 12C0 22 7 30 16 30C22 30 27 27 30 22C20 26 13 20 13 12C13 7 18 3 25 3Z"/>', [[7.5, 20, .9], [12.5, 21, .9]], '', '',
-    '<path class="character-moon-mote" d="M25 7q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4Z"/>'],
-  sol: ['Sol', '<circle cx="16" cy="17" r="9"/>', [[12, 17], [20, 17]],
-    '<g class="character-sun-rays"><path d="M16 2v3M16 29v3M1 17h3M28 17h3M5 6l2 2M25 26l2 2M5 28l2-2M25 8l2-2"/></g>'],
-  orbit: ['Orbit', '<circle cx="16" cy="16" r="8.4"/>', [[13.4, 13.8, .75], [18.6, 13.8, .75]]],
-  comet: ['Comet', '<circle cx="19" cy="14" r="9.5"/>', [[16, 13], [23, 13]],
-    '<g class="character-comet-tail"><path class="bot-accent" d="M16 17Q8 18 3 29Q14 28 22 21Z"/><path class="bot-body" d="M13 14Q6 16 2 23Q10 23 18 19Z"/><path class="bot-body" d="M20 20Q15 28 9 31Q10 24 16 18Z"/></g>', '',
-    '<path class="character-speed" d="M8 4 4 8M5 11l-3 3M28 22l-4 4"/>'],
-  vega: ['Vega', '<path d="M16 2Q18 12 29 16Q18 19 16 30Q13 19 3 16Q13 13 16 2Z"/>', [[12.5, 16], [19.5, 16]], '', '',
-    '<g class="character-vega-motes"><circle cx="4" cy="4" r="1.1"/><circle cx="28" cy="28" r=".8"/></g>'],
-  general: ['Session', '<rect x="5" y="7" width="22" height="21" rx="8"/>', [[12, 17], [20, 17]], ''],
-};
-// The face carries the state: eyes close and z's drift when saved, it smiles at a new reply, and the badge marks what needs you.
-function botSvg(kind, mood, size, unread = mood === 'unread') {
-  const [, body, eyes, back, front = '', work = ''] = sessionKinds[kind];
-  const face = eyes.map(([x, y, s = 1]) => mood === 'saved' ? `<path class="bot-line" d="M${x - 2.4 * s} ${y}h${4.8 * s}"/>`
-    : mood === 'unread' ? `<path class="bot-line" d="M${x - 2.4 * s} ${y + 1}q${2.4 * s} -${3.6 * s} ${4.8 * s} 0"/>`
-    : `<ellipse class="bot-eye" cx="${x}" cy="${y}" rx="${2.1 * s}" ry="${2.9 * s}"/><circle class="bot-shine" cx="${x + .7 * s}" cy="${y - 1.1 * s}" r="${.7 * s}"/>`).join('');
-  const badge = mood === 'waiting' ? '<g class="bot-badge"><circle cx="27" cy="5" r="4.5"/><path d="M27 2.8v2.6M27 7.3v.1"/></g>'
-    : unread ? '<g class="bot-badge"><circle cx="27" cy="5" r="4"/></g>' : '';
-  const zz = mood === 'saved' ? '<g class="bot-zz"><text x="24" y="9">z</text><text x="24" y="9">z</text></g>' : '';
-  if (kind === 'orbit') {
-    const moving = mood === 'working';
-    const rear = '<path class="orbit-disc" fill-rule="evenodd" d="M0 16a16 3.8 0 1 0 32 0a16 3.8 0 1 0-32 0ZM4.4 16a11.6 2.65 0 1 0 23.2 0a11.6 2.65 0 1 0-23.2 0Z"/>';
-    const near = '<path class="orbit-disc" d="M0 16A16 3.8 0 0 0 32 16H27.6A11.6 2.65 0 0 1 4.4 16Z"/>';
-    const layer = (disc, opacity) => `<g transform="rotate(-12 16 16)">${disc}${moving ? `<circle class="orbit-moon" cx="28.7" cy="17" r="2.2" opacity="${opacity}"/>` : ''}</g>`;
-    const expression = moving ? eyes.map(([x, y]) => `<path class="bot-eye" d="M-1.9 0a1.9 2.7 0 1 0 3.8 0a1.9 2.7 0 1 0-3.8 0" transform="translate(${x} ${y}) scale(.82)"/>`).join('') : face;
-    return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true"><g class="bot-figure orbit-c">${layer(rear, 0)}<g class="orbit-planet"><g class="bot-body">${body}</g>${expression}</g>${layer(near, 1)}</g>${badge}${zz}</svg>`;
-  }
-  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true"><g class="bot-figure">${back}<g class="bot-body">${body}</g><g class="bot-eyes"><g class="bot-look">${face}</g></g>${front}${mood === 'working' ? work : ''}</g>${badge}${zz}</svg>`;
-}
-const personalityKinds = ['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'miso', 'puff', 'moss', 'jelly', 'nim', 'zig', 'stella', 'luna', 'sol', 'orbit', 'comet', 'vega'];
-const sessionCharacters = [...new Set(['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'idea', 'fix', 'build', 'notes', 'ship', ...personalityKinds])];
-function sessionSeed(id = '') {
-  let seed = 2166136261;
-  for (let index = 0; index < id.length; index++) seed = Math.imul(seed ^ id.charCodeAt(index), 16777619);
-  return seed >>> 0;
-}
-function drawWorkingOrbit({ eyes, moons, body }, time, animate) {
-  const beat = time * 2 * Math.PI / 3.2;
-  const phase = animate ? beat + .72 * Math.sin(beat + .45) : .05 * Math.PI * 2;
-  const tilt = animate ? -11 + 16 * Math.cos(beat) + 7 * Math.sin(2 * beat) : -12;
-  const lean = animate ? 1.6 * Math.cos(beat + .32) : 0;
-  const gaze = animate ? Math.cos(phase + .72) : 0;
-  const smile = animate ? ((1 + Math.cos(phase - .24)) / 2) ** 3 : 0;
-  body.setAttribute('transform', `rotate(${lean * 5} 16 16)`);
-  const x = Math.cos(phase), depth = Math.sin(phase);
-  for (const [i, moon] of moons.entries()) {
-    moon.parentNode.setAttribute('transform', `rotate(${tilt} 16 16)`);
-    moon.setAttribute('cx', 16 + 13.4 * x);
-    moon.setAttribute('cy', 16 + 3.2 * depth);
-    moon.setAttribute('opacity', Number((i === 1) === (depth >= 0)));
-  }
-  for (const [i, eye] of eyes.entries()) {
-    eye.setAttribute('transform', `translate(${13.4 + 5.2 * i + .7 * gaze} ${13.8 + .35 * depth}) scale(.82)`);
-    const halfWidth = 1.9 + .35 * smile, lowerCurve = 3.6 - 5.2 * smile;
-    eye.setAttribute('d', `M${-halfWidth} 0C${-halfWidth} -3.6 ${halfWidth} -3.6 ${halfWidth} 0C${halfWidth} ${lowerCurve} ${-halfWidth} ${lowerCurve} ${-halfWidth} 0Z`);
-  }
-}
-
-const visibleOrbits = new Map(), orbitMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let orbitFrame = 0;
-function tickOrbits(now) {
-  orbitFrame = 0;
-  if (document.hidden || !visibleOrbits.size) return;
-  for (const rig of visibleOrbits.values()) drawWorkingOrbit(rig, (now + rig.offset) / 1000, !orbitMotion.matches);
-  if (!orbitMotion.matches) orbitFrame = requestAnimationFrame(tickOrbits);
-}
-function syncOrbits() {
-  cancelAnimationFrame(orbitFrame);
-  tickOrbits(performance.now());
-}
-orbitMotion.addEventListener('change', syncOrbits);
-const botObserver = new IntersectionObserver(entries => {
-  for (const { target, isIntersecting } of entries) {
-    target.classList.toggle('in-view', isIntersecting);
-    if (isIntersecting && target.dataset.kind === 'orbit' && target.dataset.mood === 'working' && target.isConnected) {
-      visibleOrbits.set(target, { body: target.querySelector('.orbit-planet'), eyes: target.querySelectorAll('.bot-eye'),
-        moons: target.querySelectorAll('.orbit-moon'), offset: Number(target.dataset.orbitOffset || 0) });
-    } else visibleOrbits.delete(target);
-  }
-  syncOrbits();
+const avatars = createAvatarController({
+  getAssistantId: () => assistantId,
+  getSelected: () => selected,
+  getSelectedItem: () => sessions.find(row => row.id === selected) || selectedSummary,
+  onSaved: () => renderList()
 });
-let botVisibilityQueued = false;
-function syncBotVisibility() {
-  document.documentElement.classList.toggle('document-hidden', document.hidden);
-  if (botVisibilityQueued) return;
-  botVisibilityQueued = true;
-  queueMicrotask(() => {
-    botVisibilityQueued = false;
-    botObserver.disconnect();
-    visibleOrbits.clear(); syncOrbits();
-    document.querySelectorAll('.bot, .session-state[data-status=working]').forEach(node => botObserver.observe(node));
-  });
-}
-document.addEventListener('visibilitychange', syncBotVisibility);
-// Characters take the status slot; custom emoji keep the plain activity indicator.
-function showSessionKind(icon, item, size = 28) {
-  const kind = sessionKind(item), unread = 'unread' in icon.dataset, status = sessionActivity(item);
-  if (!kind || kind.emoji && (unread || !['idle', 'saved'].includes(status))) return icon;
-  return dressKind(icon, kind, size, status, unread);
-}
-function sessionKind(item) {
-  if (item.id === assistantId) return { type: 'miso', label: 'Miso', id: item.id };
-  let choice = sessionIcons.get(item.id);
-  if (!choice || choice.type === 'none') {
-    // Save the first draw so rerenders and catalogue additions cannot reroll it.
-    choice = { type: sessionCharacters[Math.floor(Math.random() * sessionCharacters.length)] };
-    sessionIcons.set(item.id, choice);
-    localStorage.setItem('pi-remote-session-icons', JSON.stringify([...sessionIcons]));
-  }
-  if (choice.type === 'custom' && choice.icon) return { type: 'custom', emoji: choice.icon, label: `Session icon: ${choice.icon}` };
-  if (Object.hasOwn(sessionKinds, choice.type)) return { type: choice.type, label: sessionKinds[choice.type][0], id: item.id };
-}
-function dressKind(node, kind, size, status, unread = false) {
-  node.dataset.kind = kind.type;
-  if (kind.emoji) node.textContent = kind.emoji;
-  else {
-    const mood = ['working', 'waiting'].includes(status) ? status : unread ? 'unread' : ['saved', 'disconnected'].includes(status) ? 'saved' : 'idle';
-    node.classList.add('bot'); node.classList.toggle('personality-bot', personalityKinds.includes(kind.type)); node.dataset.mood = mood;
-    // Both clocks are tied to the session, so rebuilding rows never restarts the movement.
-    const seed = sessionSeed(kind.id);
-    node.style.setProperty('--bot-t', `-${performance.now() + seed % 6000}ms`);
-    node.style.setProperty('--bot-blink', `-${(Date.now() + seed) % 6000}ms`);
-    if (kind.type === 'orbit') node.dataset.orbitOffset = seed % 3200;
-    node.innerHTML = botSvg(kind.type, mood, size, unread);
-    syncBotVisibility();
-  }
-  // The general bot says nothing the status label doesn't.
-  if (kind.type === 'general') return node;
-  node.removeAttribute('aria-hidden'); node.setAttribute('role', 'img'); node.setAttribute('aria-label', kind.label); node.title = kind.label;
-  return node;
-}
-function headingKind(item) {
-  const kind = item && sessionKind(item);
-  if (!kind) return [];
-  const status = sessionActivity(item);
-  const icon = dressKind(el('span', undefined, 'heading-kind'), kind, 32, status === 'working' ? 'idle' : status);
-  icon.dataset.status = status;
-  return [icon];
-}
-// Keep older manual choices available while the picker defaults to the approved family.
-function renderSessionIconChoice() {
-  const item = sessions.find(row => row.id === selected) || selectedSummary, kind = item && sessionKind(item);
-  $('session-icon-current').textContent = kind?.emoji || (kind?.type === 'general' ? 'Default' : kind?.label || '');
-  for (const button of $('session-kind-options').children) {
-    const pressed = button.dataset.kind === kind?.type, mood = pressed ? 'working' : 'idle';
-    button.hidden = !sessionCharacters.includes(button.dataset.kind) && !pressed;
-    button.setAttribute('aria-pressed', String(pressed));
-    button.firstElementChild.dataset.mood = mood; button.firstElementChild.innerHTML = botSvg(button.dataset.kind, mood, 44);
-  }
-  $('session-emoji-other').textContent = kind?.emoji ? `${kind.emoji}  Other emoji…` : 'Other emoji…';
-  syncBotVisibility();
-}
-function saveSessionIcon(type, icon = '') {
-  if (!selected) return;
-  sessionIcons.set(selected, { type, icon });
-  localStorage.setItem('pi-remote-session-icons', JSON.stringify([...sessionIcons]));
-  renderSessionIconChoice(); renderList();
-}
-for (const kind of new Set([...sessionCharacters, ...Object.keys(sessionKinds)])) {
-  if (kind === 'general') continue;
-  const button = el('button'), bot = el('span', undefined, 'bot');
-  button.type = 'button'; button.dataset.kind = kind;
-  bot.dataset.kind = kind; bot.classList.toggle('personality-bot', personalityKinds.includes(kind)); bot.setAttribute('aria-hidden', 'true');
-  button.append(bot, el('span', sessionKinds[kind][0]));
-  button.addEventListener('click', () => saveSessionIcon(kind));
-  $('session-kind-options').append(button);
-}
-$('session-icon-open').addEventListener('click', () => {
-  document.querySelector('.session-info').open = false;
-  $('session-emoji-form').hidden = true; $('session-emoji-other').setAttribute('aria-expanded', 'false');
-  renderSessionIconChoice();
-  $('session-icon-picker').showModal(); $('session-icon-picker').focus();
-});
-$('session-icon-done').addEventListener('click', () => $('session-icon-picker').close());
-$('session-icon-picker').addEventListener('click', event => { if (event.target === $('session-icon-picker')) $('session-icon-picker').close(); });
-$('session-icon-picker').addEventListener('close', () => document.querySelector('.session-info summary').focus({ preventScroll: true }));
-$('session-emoji-other').addEventListener('click', () => {
-  $('session-emoji-form').hidden = false; $('session-emoji-other').setAttribute('aria-expanded', 'true');
-  $('session-custom-icon').value = sessionIcons.get(selected)?.icon || '';
-  $('session-custom-icon').focus(); $('session-custom-icon').select();
-});
-// The picker scrolls; keep the emoji field and its button above the keyboard as it opens.
-visualViewport?.addEventListener('resize', () => { if (!$('session-emoji-form').hidden) $('session-emoji-form').scrollIntoView({ block: 'nearest' }); });
-$('session-emoji-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const icon = [...new Intl.Segmenter().segment($('session-custom-icon').value.trim())][0]?.segment;
-  if (!icon) return;
-  saveSessionIcon('custom', icon); $('session-icon-picker').close();
-});
-function statusIcon(status) {
-  const icon = el('span', undefined, 'session-icon');
-  icon.dataset.status = status;
-  // The list rebuilds on every update; the clock keeps the bricks in phase across replacements.
-  if (status === 'working') icon.style.setProperty('--block-delay', `-${Date.now() % 900}ms`);
-  icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = status === 'working'
-    ? '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><rect x="3" y="0" width="4" height="4"/><rect x="9" y="0" width="4" height="4"/><rect x="9" y="6" width="4" height="4"/><rect x="9" y="12" width="4" height="4"/><rect x="3" y="12" width="4" height="4"/><rect x="3" y="6" width="4" height="4"/></svg>'
-    : status === 'waiting'
-    ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>'
-    : '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="8"/></svg>';
-  return icon;
-}
-function displayPaths(text) {
-  return text.replace(/(^|[\s"'`=:(])\/(?:Users|home)\/[^/\s"'`:]+/g, '$1~');
-}
+const { sessionKind, dressKind, showSessionKind, headingKind, renderChoice: renderSessionIconChoice, syncBotVisibility } = avatars;
 // Sessions started without a project live in dated folders the host creates. Like a chat outside
 // any project, they carry no project label; their title is their identity.
 const isBlank = cwd => !!blankDir && !!cwd?.startsWith(blankDir + (blankDir.includes('\\') ? '\\' : '/'));
@@ -1451,58 +1159,11 @@ function clearThreadImages(keep = new Set(), sessionId) {
     threadImages.delete(id);
   }
 }
-const imageViewer = $('image-viewer'), imageStage = $('image-stage'), fullImage = imageViewer.querySelector('img');
-const imagePointers = new Map();
-let imageZoom = 1, imageX = 0, imageY = 0, imagePull, imageGallery, imageTap, imageLastTap;
-function resetImagePull() {
-  imagePull = undefined; imageViewer.style.transform = ''; imageStage.style.transform = '';
-}
-function positionImage(zoom = imageZoom, x = imageX, y = imageY) {
-  fullImage.getAnimations().forEach(animation => animation.cancel());
-  imageZoom = Math.max(1, Math.min(8, zoom));
-  const fit = Math.min(imageStage.clientWidth / (fullImage.naturalWidth || 1), imageStage.clientHeight / (fullImage.naturalHeight || 1));
-  const limitX = Math.max(0, (fullImage.naturalWidth * fit * imageZoom - imageStage.clientWidth) / 2);
-  const limitY = Math.max(0, (fullImage.naturalHeight * fit * imageZoom - imageStage.clientHeight) / 2);
-  imageX = Math.max(-limitX, Math.min(limitX, x)); imageY = Math.max(-limitY, Math.min(limitY, y));
-  fullImage.style.transform = `translate(${imageX}px, ${imageY}px) scale(${imageZoom})`;
-  imageStage.classList.toggle('zoomed', imageZoom > 1);
-  $('image-zoom-reset').textContent = Math.round(imageZoom * 100) + '%';
-  $('image-zoom-out').disabled = imageZoom <= 1; $('image-zoom-in').disabled = imageZoom >= 8;
-}
-function zoomImage(zoom, x = 0, y = 0) {
-  const from = getComputedStyle(fullImage).transform;
-  const next = Math.max(1, Math.min(8, zoom)), ratio = next / imageZoom;
-  positionImage(next, x - (x - imageX) * ratio, y - (y - imageY) * ratio);
-  if (!reducedMotion()) fullImage.animate({ transform: [from, fullImage.style.transform] },
-    { duration: 260, easing: 'cubic-bezier(.16, 1, .3, 1)' });
-}
-function imageFitZoom() {
-  const width = imageStage.clientWidth / (fullImage.naturalWidth || 1), height = imageStage.clientHeight / (fullImage.naturalHeight || 1);
-  const fit = Math.min(width, height);
-  return matchMedia('(max-width: 700px)').matches && fit ? Math.min(8, width / fit) : 1;
-}
-// Unloaded thread images count too, so the position reflects the whole conversation.
-const galleryItems = () => [...(imageGallery?.querySelectorAll('[data-image-key], #attachments a') ?? [])];
-const galleryHref = item => item?.href ?? item?.querySelector('a')?.href;
-function showImage(href) {
-  resetImagePull(); imagePointers.clear(); imageTap = imageLastTap = undefined;
-  fullImage.src = href; positionImage(1, 0, 0);
-  const items = galleryItems(), index = items.findIndex(item => galleryHref(item) === href);
-  $('image-position').textContent = `${index + 1} / ${items.length}`;
-  $('image-position').hidden = index < 0 || items.length < 2;
-  // Preload neighbours so a swipe can land on them.
-  if (index >= 0) for (const item of [items[index - 1], items[index + 1]]) if (item?.dataset.imageKey) loadThreadImage(threadImages.get(item.dataset.imageKey));
-}
-function openImage(event) {
-  event.preventDefault();
-  imageGallery = event.currentTarget.closest('#transcript, #attachments, #coordinator-log');
-  imageViewer.showModal(); showImage(event.currentTarget.href); imageViewer.focus();
-}
-function stepImage(step) {
-  const items = galleryItems(), index = items.findIndex(item => galleryHref(item) === fullImage.src);
-  const href = index >= 0 && galleryHref(items[index + step]);
-  if (href) showImage(href);
-}
+const imageViewerController = createImageViewer({
+  reducedMotion: () => reducedMotion(),
+  preloadImage: key => loadThreadImage(threadImages.get(key))
+});
+const openImage = event => imageViewerController.open(event);
 function showThreadImage(image, blob) {
   image.url = URL.createObjectURL(blob);
   const link = el('a'), preview = el('img');
@@ -1743,113 +1404,14 @@ function appendThreadVideos(parent, message, attachments, keep) {
     parent.append(video.node);
   }
 }
-function formatToolDuration(durationMs) {
-  const seconds = Math.round(durationMs / 1000);
-  return durationMs < 1000 ? `${Math.round(durationMs)}ms` : durationMs < 60000 ? `${(durationMs / 1000).toFixed(1)}s`
-    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-function terminalCode(code, tag = 'pre', className) {
-  const node = el(tag, undefined, className);
-  const tokens = /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<string>"(?:\\.|[^"\\\n])*(?:"|$)|'(?:\\.|[^'\\\n])*(?:'|$)|`(?:\\.|[^`\\])*(?:`|$))|(?<keyword>\b(?:import|from|export|default|as|const|let|var|await|async|if|else|return|throw|new|for|of|function|try|catch|class|extends|switch|case|break|while)\b)|(?<literal>\b(?:true|false|null|undefined|0x[\da-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b)|(?<property>\b[A-Za-z_$][\w$]*(?=\s*:))|(?<method>\b[A-Za-z_$][\w$]*(?=\s*\())/g;
-  const preview = code.slice(0, 4000);
-  let end = 0;
-  for (const match of preview.matchAll(tokens)) {
-    let kind = Object.keys(match.groups).find(key => match.groups[key] !== undefined);
-    if (kind === 'string' && /^\s*:/.test(preview.slice(match.index + match[0].length))) kind = 'property';
-    node.append(code.slice(end, match.index), el('span', match[0], kind));
-    end = match.index + match[0].length;
-  }
-  node.append(code.slice(end)); return node;
-}
-function terminalRun(id, status, source, output, trace, duration, startedAt, truncated, expanded) {
-  const block = el('section', undefined, 'pi-terminal');
-  block.dataset.toolId = id; block.dataset.status = status; block.dataset.scrollKey = 'terminal:' + id;
-  block.append(el('strong', 'codemode'));
-  const more = (key, label, node) => {
-    const details = el('details'); details.dataset.disclosureId = `terminal:${id}:${key}`;
-    details.open = expanded.get(details.dataset.disclosureId) ?? false;
-    details.append(el('summary', label), node); return details;
-  };
-  const lines = (key, value, max, render) => {
-    if (!value) return;
-    const rows = value.trimEnd().split('\n');
-    block.append(render(rows.slice(0, max).join('\n')));
-    if (rows.length > max) block.append(more(key, `… ${rows.length - max} more ${rows.length === max + 1 ? 'line' : 'lines'}`, render(rows.slice(max).join('\n'))));
-  };
-  if (source) lines('script', displayPaths(source), 2, terminalCode);
-  const callRows = calls => {
-    const list = el('ul');
-    for (const call of calls) {
-      const row = el('li'), mark = el('span', ({ running: '…', ok: '✓', error: '✗', cancelled: '⊘' })[call.status]);
-      mark.setAttribute('aria-hidden', 'true'); row.dataset.status = call.status;
-      row.append(mark, el('span', ({ running: 'Running', ok: 'Complete', error: 'Failed', cancelled: 'Cancelled' })[call.status] + ': ', 'sr-only'), ' ', el('b', call.name), ' ', terminalCode(displayPaths(call.args), 'span'));
-      if (Number.isFinite(call.durationMs)) row.append(el('small', ' ' + formatToolDuration(call.durationMs)));
-      if (call.cost > 0) row.append(el('small', ' $' + (call.cost >= .01 ? call.cost.toFixed(2) : call.cost.toPrecision(2))));
-      if (call.error) row.append(el('div', displayPaths(call.error), 'call-error'));
-      list.append(row);
-    }
-    return list;
-  };
-  if (trace.omitted) block.append(el('small', `${trace.omitted} earlier calls omitted on mobile`));
-  const earlier = trace.calls.length - 3;
-  if (earlier > 0) block.append(more('calls', `… ${earlier} earlier ${earlier === 1 ? 'call' : 'calls'}`, callRows(trace.calls.slice(0, earlier))));
-  if (trace.calls.length) block.append(callRows(trace.calls.slice(-3)));
-  if (status !== 'working') {
-    const body = output.replace(/^Script (?:completed|failed)\r?\nWall time [\d.]+ seconds\r?\nOutput:\r?\n\s*\n?/, '');
-    const codeOutput = /^[ \t]*(?:(?:import|export|const|let|var|function|class|async|await)\b|(?:\{\s*"|\[\s*\{)|"[^"\n]+"\s*:)/m.test(body);
-    lines('output', body, 2, text => codeOutput ? terminalCode(text, 'pre', 'terminal-output') : el('pre', text, 'terminal-output'));
-  }
-  if (truncated) block.append(el('small', 'Output shortened for mobile.'));
-  const timing = el('small', status === 'working' ? 'Running…' : (status === 'error' ? 'Failed' : 'Complete') + (Number.isFinite(duration) ? ' · Took ' + formatToolDuration(duration) : ''));
-  if (status === 'working' && Number.isFinite(startedAt)) timing.dataset.terminalStarted = startedAt;
-  block.append(timing); return block;
-}
 const assistantCards = new Map();
-// Question notifications: the host pushes encrypted payloads; this subscribes the device.
-function pushSupported() { return pushKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
-const keyText = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-async function pushSubscription() { return (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription(); }
-async function syncPush() {
-  pushOn = false;
-  if (pushSupported()) {
-    try {
-      const subscription = await pushSubscription(), serverKey = subscription?.options.applicationServerKey;
-      // A different host key means the host's push identity was reset; the old subscription cannot work.
-      if (subscription && serverKey && keyText(serverKey) !== pushKey) await subscription.unsubscribe();
-      else if (subscription) { await request('pushSubscribe', { subscription: subscription.toJSON() }); pushOn = true; }
-    } catch { /* Shown as off; enabling again repairs it. */ }
-  }
-  renderPushControl();
-}
-async function setPush(enable) {
-  pushBusy = true; renderPushControl();
-  try {
-    if (enable) {
-      // iOS grants permission only when asked directly from the tap.
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') { notice('Notifications were not allowed (' + permission + '). Check Settings → Notifications → Pi Remote.'); return; }
-      const registration = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true,
-        applicationServerKey: Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) });
-      await request('pushSubscribe', { subscription: subscription.toJSON() });
-    } else {
-      const subscription = await pushSubscription();
-      if (subscription) { await request('pushUnsubscribe', { endpoint: subscription.endpoint }); await subscription.unsubscribe(); }
-    }
-    pushOn = enable;
-  } catch (error) { notice('Could not ' + (enable ? 'turn on' : 'turn off') + ' notifications: ' + error.message); }
-  finally { pushBusy = false; renderPushControl(); }
-}
-function renderPushControl() {
-  const button = $('assistant-push'), blocked = pushSupported() && Notification.permission === 'denied';
-  button.hidden = selected !== assistantId || !pushSupported();
-  button.textContent = blocked ? 'Notifications blocked in Settings' : pushOn ? 'Turn off question notifications' : 'Turn on question notifications';
-  button.disabled = pushBusy || blocked;
-}
-$('assistant-push').addEventListener('click', () => void setPush(!pushOn));
-navigator.serviceWorker?.addEventListener('message', event => {
-  if (event.data?.type === 'openSession' && /^[a-f0-9]{64}$/.test(event.data.sessionId || '')) void selectSession(event.data.sessionId);
+const pushController = createPushController({
+  request,
+  notice,
+  isAssistantSelected: () => selected === assistantId,
+  onOpenSession: sessionId => void selectSession(sessionId)
 });
+const renderPushControl = () => pushController.render();
 // Thread rows show host facts in one line: a question's title, or the first paragraph of a reply.
 const plainLine = text => (text || '').replace(/```[\s\S]*?```/g, ' ').split(/\n\s*\n/).find(part => part.trim())
   ?.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim() || '';
@@ -2034,7 +1596,7 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
   // Removing the touched message mid-drag loses touchend and strands the translated page.
   if (trackingSwipe || historyTouch?.pulling) { pendingSwipeRender = () => renderConversation(state, { anchor, historyChanged }); return; }
   pendingSwipeRender = undefined;
-  activityDebug.renders++; activityDebug.renderAt = performance.now();
+  activityDebugger.recordRender();
   $('title').textContent = sessionTitle(sessions.find(item => item.id === selected)?.title || state.title, state.messages);
   renderProject(state.cwd, sessions.find(item => item.id === selected) || selectedSummary || (state.id === assistantId ? state : undefined));
   $('status').textContent = state.status; $('status').dataset.status = state.status;
@@ -2429,60 +1991,25 @@ function updateActivity() {
   time.hidden = !showTime;
   time.textContent = showTime ? ' · ' + (elapsed < 60000 ? Math.floor(elapsed / 1000) + 's' : formatToolDuration(elapsed)) : '';
 }
-function flushActivityDebug() {
-  if (!connected || !supportsActivityDebug || activityDebug.sending || !activityDebug.queue.length) return;
-  const records = activityDebug.queue.splice(0, 20), login = token;
-  activityDebug.sending = true;
-  request('activityDebug', { records }).catch(() => {
-    if (token === login) activityDebug.queue = [...records, ...activityDebug.queue].slice(-30);
-  }).finally(() => { activityDebug.sending = false; });
-}
-function debugActivity(reason = 'sample') {
-  flushActivityDebug();
-  const state = cache.get(selected), viewing = $('app').classList.contains('viewing');
-  const working = viewing && state?.status === 'working';
-  if (!working && !activityDebug.last?.working) return;
-  const now = performance.now(), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const key = [selected, state?.status, connected, viewing, document.visibilityState, reducedMotion].join(':');
-  if (reason === 'sample' && key === activityDebug.last?.key && now - activityDebug.last.at < 5000) return;
-  try {
-    const animations = activityGlyph.getAnimations({ subtree: true }), animation = animations[0];
-    const style = getComputedStyle(animation?.effect.target || activityGlyph), rect = activityGlyph.getBoundingClientRect();
-    const ms = value => Number.isFinite(value) ? Math.round(value) : null;
-    activityDebug.queue.push({ page: activityDebug.page, session: /^[a-f0-9]{64}$/.test(selected || '') ? selected : null, reason, at: Date.now(), elapsedMs: ms(now),
-      sampleGapMs: activityDebug.last ? ms(now - activityDebug.last.at) : null,
-      status: state?.status || 'none', connected, visible: !document.hidden, viewing, reducedMotion, standalone,
-      revision: versions.get(selected) ?? null, renders: activityDebug.renders, updateAgeMs: activityDebug.renderAt ? ms(now - activityDebug.renderAt) : null,
-      rendered: activityGlyph.isConnected && rect.width > 0 && rect.height > 0,
-      inViewport: rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth,
-      width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight,
-      animationCount: animations.length, animationName: ['connection-spin', 'none'].includes(style.animationName) ? style.animationName : 'other',
-      currentTime: ms(animation?.currentTime), startTime: ms(animation?.startTime), playState: animation?.playState || 'none', animationPending: animation?.pending === true,
-      cssPlayState: style.animationPlayState || 'none', durationMs: ms(parseFloat(style.animationDuration) * 1000), transform: style.transform || 'none',
-      framePending: activityDebug.framePending, frameDelayMs: activityDebug.frameDelay,
-      frameAgeMs: activityDebug.frameAt ? ms(now - activityDebug.frameAt) : null, userAgent: navigator.userAgent.slice(0, 256) });
-    activityDebug.queue = activityDebug.queue.slice(-30);
-    activityDebug.last = { key, working, at: now };
-    // One frame probe per sample, not a continuous animation loop that could hide the bug.
-    if (!document.hidden && !activityDebug.framePending) {
-      activityDebug.framePending = true;
-      requestAnimationFrame(() => {
-        activityDebug.frameAt = performance.now(); activityDebug.frameDelay = ms(activityDebug.frameAt - now); activityDebug.framePending = false;
-      });
-    }
-    flushActivityDebug();
-  } catch { /* Diagnostics must never interrupt the conversation. */ }
-}
-window.addEventListener('pagehide', () => debugActivity('pagehide'));
-// WebKit can re-show the indicator without recreating its animation after a session switch.
-function restartStalledIcon() {
-  if (activityIndicator.hidden || reducedMotion() || activityGlyph.getAnimations({ subtree: true }).length || !activityGlyph.getClientRects().length) return;
-  if ([...activityGlyph.querySelectorAll('svg, svg *')].some(part => getComputedStyle(part).animationName !== 'none')) {
-    activityGlyph.replaceChildren();
-    updateActivity();
-  }
-}
-setInterval(() => { if (!document.hidden) { updateActivity(); debugActivity(); restartStalledIcon(); } }, 1000);
+const activityDebugger = createActivityDebugger({
+  request,
+  indicator: activityIndicator,
+  glyph: activityGlyph,
+  getContext: () => ({
+    selected,
+    sessionState: cache.get(selected),
+    connected,
+    supported: supportsActivityDebug,
+    token,
+    viewing: $('app').classList.contains('viewing'),
+    standalone,
+    version: versions.get(selected)
+  }),
+  reducedMotion: () => reducedMotion(),
+  updateActivity
+});
+const debugActivity = reason => activityDebugger.sample(reason);
+const workerRunning = task => ['starting', 'working', 'stopping'].includes(task.state);
 const coordinatorLabels = { queued: 'Queued', recovering: 'Recovering', starting: 'Starting', working: 'Working', waiting: 'Needs answer', reported: 'Result ready', completed: 'Accepted',
   stopping: 'Stopping', stopped: 'Stopped', unknown: 'Needs inspection' };
 const coordinatorLabel = task => task.workspace?.integration === 'applied' ? 'Integrated' : coordinatorLabels[task.state] || task.state;
@@ -3231,104 +2758,6 @@ for (const type of ['touchend', 'touchcancel']) videoViewer.addEventListener(typ
   resetVideoPull();
   if (dismiss) closeVideo();
 }, { passive: true });
-$('image-close').addEventListener('click', () => imageViewer.close());
-$('image-zoom-in').addEventListener('click', () => zoomImage(imageZoom * 2));
-$('image-zoom-out').addEventListener('click', () => zoomImage(imageZoom / 2));
-$('image-zoom-reset').addEventListener('click', () => positionImage(1, 0, 0));
-fullImage.addEventListener('load', () => {
-  if (!imageViewer.open) return;
-  const width = imageStage.clientWidth / fullImage.naturalWidth, height = imageStage.clientHeight / fullImage.naturalHeight;
-  const fit = Math.min(width, height);
-  if (!fit) return;
-  // Fit phone images to the width without cropping either side.
-  const zoom = imageFitZoom();
-  const top = Math.max(0, (fullImage.naturalHeight * fit * zoom - imageStage.clientHeight) / 2);
-  positionImage(zoom, 0, top);
-});
-new ResizeObserver(() => { if (imageViewer.open) positionImage(); }).observe(imageStage);
-imageViewer.addEventListener('close', () => {
-  fullImage.getAnimations().forEach(animation => animation.cancel());
-  imagePointers.clear(); imageTap = imageLastTap = undefined; resetImagePull();
-});
-imageViewer.addEventListener('keydown', event => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (['+', '='].includes(event.key)) zoomImage(imageZoom * 2);
-  else if (event.key === '-') zoomImage(imageZoom / 2);
-  else if (event.key === '0') positionImage(1, 0, 0);
-  else if (event.key.startsWith('Arrow')) positionImage(imageZoom,
-    imageX + (event.key === 'ArrowLeft' ? 50 : event.key === 'ArrowRight' ? -50 : 0),
-    imageY + (event.key === 'ArrowUp' ? 50 : event.key === 'ArrowDown' ? -50 : 0));
-  else return;
-  event.preventDefault();
-});
-function imageGesture() {
-  const [a, b = a] = [...imagePointers.values()];
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
-}
-imageStage.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || imagePointers.size >= 2) return;
-  if (fullImage.getAnimations().length) {
-    const transform = new DOMMatrix(getComputedStyle(fullImage).transform);
-    positionImage(transform.a, transform.e, transform.f);
-  }
-  imagePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  imageTap = imagePointers.size === 1 ? { x: event.clientX, y: event.clientY, time: event.timeStamp, pointerType: event.pointerType } : undefined;
-  if (!imageTap) imageLastTap = undefined;
-  resetImagePull();
-  if (event.pointerType === 'touch' && imagePointers.size === 1) {
-    const fit = Math.min(imageStage.clientWidth / (fullImage.naturalWidth || 1), imageStage.clientHeight / (fullImage.naturalHeight || 1));
-    const width = fullImage.naturalWidth * fit * imageZoom;
-    const top = imageY + (imageStage.clientHeight - fullImage.naturalHeight * fit * imageZoom) / 2;
-    // A tall image must pan back to its top before a new pull can dismiss it.
-    if (width <= imageStage.clientWidth + 1) imagePull = { x: event.clientX, y: event.clientY, distance: 0, canDismiss: top >= -1 };
-  }
-  // Touch and pen already capture implicitly; mouse drags need explicit capture.
-  if (event.pointerType === 'mouse') imageStage.setPointerCapture(event.pointerId);
-});
-imageStage.addEventListener('pointermove', event => {
-  if (!imagePointers.has(event.pointerId)) return;
-  if (imageTap && Math.hypot(event.clientX - imageTap.x, event.clientY - imageTap.y) > 10) imageTap = imageLastTap = undefined;
-  const before = imageGesture();
-  imagePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  if (imagePull) {
-    const dx = event.clientX - imagePull.x, dy = event.clientY - imagePull.y;
-    if (!imagePull.axis) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-      imagePull.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : imagePull.canDismiss && dy > 0 ? 'y' : undefined;
-      if (!imagePull.axis) resetImagePull();
-    }
-    if (imagePull?.axis === 'x') {
-      imagePull.distance = dx;
-      imageStage.style.transform = `translateX(${dx}px)`;
-      return;
-    }
-    if (imagePull) {
-      imagePull.distance = Math.max(0, dy);
-      imageViewer.style.transform = `translateY(${imagePull.distance}px)`;
-      return;
-    }
-  }
-  const after = imageGesture(), box = imageStage.getBoundingClientRect();
-  const zoom = Math.max(1, Math.min(8, before.distance ? imageZoom * after.distance / before.distance : imageZoom));
-  const x = before.x - box.x - box.width / 2, y = before.y - box.y - box.height / 2;
-  const ratio = zoom / imageZoom;
-  positionImage(zoom, x - (x - imageX) * ratio + after.x - before.x, y - (y - imageY) * ratio + after.y - before.y);
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) imageStage.addEventListener(type, event => {
-  if (!imagePointers.has(event.pointerId)) return;
-  const pull = type === 'pointerup' ? imagePull : undefined;
-  const tap = type === 'pointerup' && imageTap && event.timeStamp - imageTap.time <= 350 &&
-    Math.hypot(event.clientX - imageTap.x, event.clientY - imageTap.y) <= 10 ? imageTap : undefined;
-  imagePointers.delete(event.pointerId); imageTap = undefined; resetImagePull();
-  if (pull?.axis === 'y' && pull.distance >= 80) imageViewer.close();
-  else if (pull?.axis === 'x' && Math.abs(pull.distance) >= 60) stepImage(pull.distance < 0 ? 1 : -1);
-  if (tap && imageLastTap && tap.pointerType === imageLastTap.pointerType && event.timeStamp - imageLastTap.time <= 350 &&
-      Math.hypot(event.clientX - imageLastTap.x, event.clientY - imageLastTap.y) <= 24) {
-    const box = imageStage.getBoundingClientRect(), fit = imageFitZoom();
-    zoomImage(imageZoom > fit + 0.01 ? fit : fit * 2, event.clientX - box.x - box.width / 2, event.clientY - box.y - box.height / 2);
-    imageLastTap = undefined;
-  } else imageLastTap = tap ? { ...tap, time: event.timeStamp } : undefined;
-});
 // Pull a bottom sheet down to dismiss it. A drag inside a scrolled list scrolls it instead.
 function dragToClose(sheet, dialog = sheet, list) {
   let startY, fromList, dy = 0;

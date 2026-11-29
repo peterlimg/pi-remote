@@ -1,6 +1,7 @@
-// Restart safety is separate from the phone's presentation status.
+import { CLAUDE_SDK_CHECKPOINT } from './shared.mjs';
+
 const quiescent = new Set(['suspended', 'ready', 'blocked', 'stopped']);
-const checkpointStatus = 'claude-sdk-checkpoint';
+const checkpointStatus = CLAUDE_SDK_CHECKPOINT;
 const base = state => state.phase === 'input' ? base(state.resume) : state;
 const finish = state => state.phase === 'checkpointing' && !state.waitFor.length
   ? { ...state, phase: state.blocked ? 'blocked' : 'ready' } : state;

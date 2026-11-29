@@ -4,9 +4,9 @@ import { mkdtempSync, writeFileSync, appendFileSync, mkdirSync, rmSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acquireLock, sessionKey, unlockDead } from '../src/locks.mjs';
-import { readSession, discover, cleanMessage } from '../src/catalog.mjs';
+import { readSession, discover, SessionCatalog, cleanMessage } from '../src/catalog.mjs';
 import { CommandJournal, commandList, validateCommand } from '../src/commands.mjs';
-import { JsonLines } from '../src/rpc.mjs';
+import { JsonLines } from './helpers.mjs';
 import { equalSecret, originAllowed } from '../src/config.mjs';
 import { summary, initialState, applyEvent } from '../src/state.mjs';
 
@@ -102,12 +102,12 @@ test('fast mode follows pi-usage status and clears on model changes', () => {
   assert.equal(state.fastMode, false);
 });
 test('discovery reparses only sessions whose file changed', t => {
-  const dir = temp(t), file = join(dir, 'cached.jsonl');
+  const dir = temp(t), file = join(dir, 'cached.jsonl'), catalog = new SessionCatalog();
   writeFileSync(file, JSON.stringify({ type: 'session', id: 'cached', cwd: dir }) + '\n');
-  const first = discover([dir]).sessions.get(sessionKey(file));
-  assert.equal(discover([dir]).sessions.get(sessionKey(file)), first);
+  const first = catalog.discover([dir]).sessions.get(sessionKey(file));
+  assert.equal(catalog.discover([dir]).sessions.get(sessionKey(file)), first);
   appendFileSync(file, JSON.stringify({ type: 'message', id: 'm1', parentId: null, message: { role: 'user', content: 'appended' } }) + '\n');
-  const changed = discover([dir]).sessions.get(sessionKey(file));
+  const changed = catalog.discover([dir]).sessions.get(sessionKey(file));
   assert.notEqual(changed, first);
   assert.equal(changed.messages.at(-1).text, 'appended');
 });

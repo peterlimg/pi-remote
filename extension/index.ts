@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadConfig, dataDir, send, parseObject, saveConnection } from '../src/config.mjs';
 import { acquireSessionLock, sessionKey } from '../src/locks.mjs';
-import { registerSessionCoordinator } from './coordinator.mjs';
+import { registerSessionCoordinator } from './session-coordinator.mjs';
 import { branchMessages, lastPromptTime, omittedMessages, usageTotals, EXTENSION_INPUT, takeText } from '../src/catalog.mjs';
 import { initialState, applyEvent, noteExtensionInput } from '../src/state.mjs';
 import { sessionTitle, registerSessionTitles } from '../src/session-title.mjs';
@@ -11,10 +11,9 @@ import { CommandJournal, validateCommand, commandList, modelList } from '../src/
 import { ensureHost, stopHost, hostStatus, handoffSession } from '../src/control.mjs';
 import { pairingUrl, pairingQr, pairingLines, mobileUrl, requestPairingCode } from '../src/pairing.mjs';
 import { progressWidget, wakeHint, connectionScreen, opentunnelInstalled, installOpentunnel, openTunnel, deploymentScreen, checkRelay, progress, relayGone, fullScreen } from '../src/setup.mjs';
+import { TASK_EVENT_PREFIX } from '../src/shared.mjs';
 
-// Structural typing keeps the bridge usable with Pi packages before/after the namespace rename.
-// All Pi interaction is through its documented ExtensionAPI / ExtensionContext methods.
-export default function remoteExtension(pi: any) {
+export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {}) {
   let ctx: any, socket: any, state: any, lock: any;
   let retry: any, flush: any, generation = 0, stopped = true, enabled = false;
   let journal: any;
@@ -58,7 +57,7 @@ export default function remoteExtension(pi: any) {
   // Only the input event tells an extension's prompt from the user's; record it for saved history.
   pi.on('input', (event: any, context: any) => {
     if (event.source === 'extension' && takeText(remoteInputs, event.text)) return;
-    if (event.source !== 'extension' && !event.text.startsWith('[Pi Remote task events]\n')) return;
+    if (event.source !== 'extension' && !event.text.startsWith(TASK_EVENT_PREFIX)) return;
     pi.appendEntry(EXTENSION_INPUT, { text: event.text });
     // A host worker has no bridge socket; RPC status updates are its channel to the host.
     if (process.env.PI_REMOTE_WORKER === '1') {
@@ -115,7 +114,8 @@ export default function remoteExtension(pi: any) {
           const contextUsage = ctx.getContextUsage?.();
           let provider: any = {};
           if (message.command.includeProvider) {
-            const command = pi.getCommands?.().find((item: any) => item.name === 'usage' && item.source === 'extension');
+            const commandName = ctx.model?.provider === 'claude-sdk' ? 'claude-usage' : 'usage';
+            const command = pi.getCommands?.().find((item: any) => item.name === commandName && item.source === 'extension');
             if (!command?.sourceInfo?.path) provider.providerMessage = 'No provider usage extension is installed in this session.';
             else try {
               // shortcut: reuse pi-usage's exported queries until Pi has read-only command invocation.
@@ -154,7 +154,7 @@ export default function remoteExtension(pi: any) {
           return;
         }
         if (message.command?.type === 'taskEvent') {
-          if (typeof message.command.text !== 'string' || message.command.text.length > 50000 || !message.command.text.startsWith('[Pi Remote task events]\n')) throw new Error('Invalid task notification');
+          if (typeof message.command.text !== 'string' || message.command.text.length > 50000 || !message.command.text.startsWith(TASK_EVENT_PREFIX)) throw new Error('Invalid task notification');
           pi.sendUserMessage(message.command.text, { deliverAs: 'followUp', expandPromptTemplates: false });
           send(ws, { type: 'result', id: message.id, ok: true, value: { accepted: true } });
           return;
@@ -347,7 +347,7 @@ export default function remoteExtension(pi: any) {
           try { running = await hostStatus(config) ?? running; } catch { /* Busy starting; keep waiting. */ }
         }
       }, wakeHint(config))) return;
-      if (mobileUrl(running.publicUrl) && !await checkRelay(context.ui, { ...config, publicUrl: running.publicUrl })) return;
+      if (mobileUrl(running.publicUrl) && !await checkRelay(context.ui, { ...config, publicUrl: running.publicUrl }, verifyPhoneLogin ? { verify: verifyPhoneLogin } : undefined)) return;
       if (running.relayOutdated) context.ui.notify(relayOutdated, 'warning');
       if (stopped) return;
       const pairing = await requestPairingCode(config);

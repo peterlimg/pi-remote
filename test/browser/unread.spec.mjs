@@ -7,8 +7,8 @@ test('unread dots mark agent replies since the thread was last on screen and sur
     messages: [{ role: 'user', text: 'Fix login' }, { role: 'assistant', text: 'Looking.' }] };
   const tasks = [];
   const service = Object.assign(Object.create(SessionService.prototype),
-    { catalog: new Map([[state.id, state]]), live: new Map(), pins: new Set(), closedSessions: new Set(), warnings: [], allowResume: true, assistant: { id: 'assistant' },
-      coordination: { taskForSession: () => undefined, describe: () => ({ role: 'coordinator', tasks }) } });
+    { catalog: new Map([[state.id, state]]), live: new Map(), pins: new Set(), closedSessions: new Set(), warnings: [], allowResume: true,
+      plugins: [{ decorateSummary(item) { item.workersWorking = tasks.filter(task => ['starting', 'working', 'stopping'].includes(task.state)).length; } }] });
   let client;
   const publish = () => client.send(JSON.stringify({ type: 'sessions', ...service.list() }));
   const reply = (role, text) => { state.messages.push({ role, text }); state.updatedAt += 1000; publish(); };

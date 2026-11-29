@@ -16,7 +16,7 @@ import { e2eKey } from '../src/e2e.mjs';
 import { socket, until } from './helpers.mjs';
 import { sessionKey, acquireLock } from '../src/locks.mjs';
 import { restartAndResume } from '../scripts/restart-and-resume.mjs';
-import { fullScreen, phoneLogin } from '../src/setup.mjs';
+import { fullScreen } from '../src/setup.mjs';
 
 async function environment(t) {
   const dir = mkdtempSync(join(tmpdir(), 'pi-remote-control-'));
@@ -359,10 +359,7 @@ test('/pi-remote sets up once, displays UI-only QR, survives reload, and stops t
   };
   let address, verified = false, checks = 0, tunnel = false;
   const waits = []; // Progress screens, to check their hints.
-  // The network-backed check is tested with real sockets in setup.test.mjs.
-  const verify = phoneLogin.verify;
-  phoneLogin.verify = async () => { checks++; if (!verified) throw new Error('Phone login failed'); };
-  t.after(() => { phoneLogin.verify = verify; });
+  const verifyPhoneLogin = async () => { checks++; if (!verified) throw new Error('Phone login failed'); };
   const guides = [];
   const ctx = { mode: 'tui', cwd: dir,
     sessionManager: { getSessionFile: () => file, getSessionId: () => 'test', getBranch: () => [] },
@@ -400,7 +397,7 @@ test('/pi-remote sets up once, displays UI-only QR, survives reload, and stops t
     }
   };
   const emit = async name => { for (const handler of handlers.get(name) || []) await handler({}, ctx); };
-  (await import('../extension/index.ts')).default(pi);
+  (await import('../extension/index.ts')).default(pi, { verifyPhoneLogin });
   t.after(() => emit('session_shutdown'));
   await emit('session_start');
   const run = args => commands.get('pi-remote').handler(args, ctx);

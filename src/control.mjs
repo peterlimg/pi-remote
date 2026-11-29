@@ -142,6 +142,16 @@ export async function stopHost(config = loadConfig(), { idleOnly = false } = {})
   throw new Error('Pi Remote is still stopping after 30 seconds. Check /pi-remote status.');
 }
 
+export function queueHostRestart(dir = dataDir()) {
+  const script = fileURLToPath(new URL('../scripts/restart-and-resume.mjs', import.meta.url));
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, '--run'], { detached: true, stdio: 'ignore', env: { ...process.env, PI_REMOTE_HOME: dir } });
+    child.once('error', reject);
+    child.once('exit', code => code === 0 ? resolve() : reject(new Error('Restart did not finish')));
+    child.unref();
+  });
+}
+
 export async function restartHost(config = loadConfig(), dir = dataDir(), { idleOnly = false, execPath = process.execPath } = {}) {
   let stopError;
   try { await stopHost(config, { idleOnly }); }

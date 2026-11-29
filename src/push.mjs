@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { createECDH, createCipheriv, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { writeFileAtomic } from './shared.mjs';
 
 // Web Push (RFC 8291 payloads, RFC 8292 VAPID) with node:crypto. Payloads are end-to-end
 // encrypted for the phone's browser; the push service sees only size and timing.
@@ -37,9 +38,7 @@ export class Push {
     this.key = createPrivateKey({ key: this.record.privateKey, format: 'jwk' });
   }
   save() {
-    const temp = this.path + '.' + randomUUID() + '.tmp';
-    try { writeFileSync(temp, JSON.stringify(this.record), { flag: 'wx', mode: 0o600 }); renameSync(temp, this.path); }
-    finally { rmSync(temp, { force: true }); }
+    writeFileAtomic(this.path, JSON.stringify(this.record));
   }
   // The phone is authenticated, but the endpoint still decides where this host sends requests.
   subscribe(subscription) {

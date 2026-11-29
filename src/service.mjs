@@ -1,22 +1,16 @@
 import { EventEmitter } from 'node:events';
-import { readFileSync, statSync, writeFileSync, renameSync, mkdirSync, rmdirSync, rmSync, readdirSync } from 'node:fs';
-import { join, dirname, relative, isAbsolute, sep } from 'node:path';
+import { readFileSync, statSync, mkdirSync, rmdirSync, rmSync, readdirSync } from 'node:fs';
+import { join, dirname, relative, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { tmpdir, homedir } from 'node:os';
-import { discover, isInside, readSession, lastPromptTime } from './catalog.mjs';
+import { tmpdir } from 'node:os';
+import { SessionCatalog, isInside, readSession, lastPromptTime } from './catalog.mjs';
 import { summary } from './state.mjs';
-import { unnamed, sessionGroup, activityOrder, workerRunning } from '../web/protocol.js';
+import { unnamed, sessionGroup, activityOrder } from '../web/protocol.js';
 import { sessionKey, canonical } from './locks.mjs';
+import { isInsideDir, isSessionId, writeFileAtomic, sessionDirSlug, piAgentDir } from './shared.mjs';
 import { CommandJournal, requestKey, validateCommand, commandList, modelList } from './commands.mjs';
 import { HistoryReader } from './history.mjs';
 import { WorkerSession, BridgeSession } from './live-session.mjs';
-import { Coordinators } from './coordinator.mjs';
-import { Assistant } from './assistant.mjs';
-
-function inside(file, dir) {
-  const rel = relative(canonical(dir), canonical(file));
-  return !!rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
-}
 
 const byRecency = (a, b) => b.lastPromptAt - a.lastPromptAt || a.id.localeCompare(b.id);
 const pinnedFirst = (a, b) => b.pinned - a.pinned || byRecency(a, b);
@@ -25,8 +19,7 @@ function saveSessionFlag(dir, flag, current, id, enabled) {
   const next = new Set(current), file = join(dir, `${flag}-sessions.json`);
   if (enabled) next.add(id); else next.delete(id);
   try {
-    writeFileSync(file + '.tmp', JSON.stringify([...next]), { mode: 0o600 });
-    renameSync(file + '.tmp', file);
+    writeFileAtomic(file, JSON.stringify([...next]));
   } catch { throw new Error(`Could not save ${flag} sessions. Try again.`); }
   return next;
 }
@@ -42,29 +35,38 @@ function isHelperSession(state) {
 }
 
 export class SessionService extends EventEmitter {
-  constructor({ dir, roots, workerOptions = {}, allowResume = true, assistantDelay }) {
+  constructor({ dir, roots, workerOptions = {}, allowResume = true }) {
     super(); this.dir = dir; this.roots = roots; this.workerOptions = workerOptions; this.allowResume = allowResume;
     this.live = new Map(); this.catalog = new Map(); this.warnings = []; this.bridges = new WeakMap(); this.starting = new Set();
-    this.restoreWarnings = []; this.restoring = new Set(); this.idleBeforeRestart = new Map();
+    this.restoreWarnings = []; this.restoring = new Set(); this.idleBeforeRestart = new Map(); this.plugins = [];
     this.journal = new CommandJournal(join(dir, 'commands'));
     this.historyReader = new HistoryReader();
-    // Sessions started without a project each get a folder here; the phone hides these folders' names.
+    this.catalogStore = new SessionCatalog();
     mkdirSync(join(dir, 'projects'), { recursive: true, mode: 0o700 }); this.blankDir = canonical(join(dir, 'projects'));
-    // Scratch sessions in system temp folders are not projects worth offering for a new session.
     this.tempDirs = [...new Set([tmpdir(), '/tmp'].map(canonical))];
-    // Pinned sessions sort first for every phone; ids of deleted sessions just never match.
     try { this.pins = new Set(JSON.parse(readFileSync(join(dir, 'pinned-sessions.json'), 'utf8')).filter(id => typeof id === 'string')); }
     catch { this.pins = new Set(); }
     try { this.closedSessions = new Set(JSON.parse(readFileSync(join(dir, 'closed-sessions.json'), 'utf8')).filter(id => typeof id === 'string')); }
     catch { this.closedSessions = new Set(); }
-    this.coordination = new Coordinators(this);
-    this.assistant = new Assistant(this, { delay: assistantDelay });
     this.scan();
     this.setMaxListeners(50);
     this.timer = setInterval(() => this.scan(), 15000); this.timer.unref();
   }
+  use(plugin) {
+    this.plugins.push(plugin);
+    return plugin;
+  }
+  decorateState(state) {
+    return (this.plugins || []).reduce((current, plugin) => plugin.decorateState ? plugin.decorateState(current) : current, state);
+  }
+  assertWritable(id) {
+    for (const plugin of this.plugins || []) plugin.assertWritable?.(id);
+  }
+  ordinaryOptions(options) {
+    return (this.plugins || []).reduce((current, plugin) => plugin.ordinaryWorkerOptions ? plugin.ordinaryWorkerOptions(current) : current, options);
+  }
   scan() {
-    const previous = this.catalog, { sessions, warnings } = discover(this.roots);
+    const previous = this.catalog, { sessions, warnings } = this.catalogStore.discover(this.roots);
     if (this.prepared?.item?.prepared) sessions.delete(this.prepared.item.state.id);
     this.catalog = sessions; this.warnings = [...this.restoreWarnings, ...warnings].slice(0, 20);
     for (const [id, saved] of sessions) {
@@ -97,7 +99,7 @@ export class SessionService extends EventEmitter {
       const entries = JSON.parse(readFileSync(join(this.dir, 'resume-sessions.json'), 'utf8'));
       if (!Array.isArray(entries) || !entries.every(entry => {
         const id = typeof entry === 'string' ? entry : entry?.id;
-        return typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) && (entry === id || entry.status === 'idle' && Number.isFinite(entry.lastPromptAt));
+        return isSessionId(id) && (entry === id || entry.status === 'idle' && Number.isFinite(entry.lastPromptAt));
       })) throw new Error('Invalid session restore list');
       this.restoreLoaded = true; this.restoring = new Set(entries.map(entry => entry.id ?? entry));
       for (const entry of entries) if (entry.status === 'idle') this.idleBeforeRestart.set(entry.id, entry.lastPromptAt);
@@ -155,45 +157,40 @@ export class SessionService extends EventEmitter {
     const visible = [...all.values()].filter(item => includeHelpers || query || !this.closedSessions.has(item.id) &&
       this.independent(item.id));
     for (const item of visible) {
-      if (this.restoring.has(item.id) && ['saved', 'starting'].includes(item.status) && !item.error) {
+      if (this.restoring?.has(item.id) && ['saved', 'starting'].includes(item.status) && !item.error) {
         const lastPromptAt = this.idleBeforeRestart.get(item.id);
         item.status = lastPromptAt === undefined ? 'restoring' : 'idle';
         if (lastPromptAt !== undefined) item.lastPromptAt = lastPromptAt;
       }
       if (this.closedSessions.has(item.id)) item.closed = true;
-      // Lists update independently of the watched conversation, without exposing full task records.
-      const coordination = this.coordination.describe(item.id);
-      if (coordination?.role === 'coordinator') item.workersWorking = coordination.tasks.filter(workerRunning).length;
+      for (const plugin of this.plugins || []) plugin.decorateSummary?.(item);
     }
     const matches = visible.filter(item => [item.title, item.cwd, item.preview].join(' ').toLowerCase().includes(query))
       .sort(order);
     return { matches, total: visible.length };
   }
-  // Not a worker child, a helper run, or Miso itself.
   independent(id) {
-    return id !== this.assistant.id && !this.coordination.taskForSession(id) && !isHelperSession(this.live.get(id)?.state || this.catalog.get(id) || {});
+    return !(this.plugins || []).some(plugin => plugin.isDependent?.(id)) && !isHelperSession(this.live.get(id)?.state || this.catalog.get(id) || {});
   }
   pin(id, pinned) {
-    if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || typeof pinned !== 'boolean') throw new Error('Invalid pin');
+    if (!isSessionId(id) || typeof pinned !== 'boolean') throw new Error('Invalid pin');
     this.pins = saveSessionFlag(this.dir, 'pinned', this.pins, id, pinned);
     this.emit('list');
     return { pinned };
   }
   setClosed(id, closed) {
-    if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || typeof closed !== 'boolean') throw new Error('Invalid session close');
+    if (!isSessionId(id) || typeof closed !== 'boolean') throw new Error('Invalid session close');
     if (this.stopping) throw new Error('Pi Remote is stopping');
     if (!this.catalog.has(id) && !this.live.has(id)) throw new Error('Session not found');
     if (this.closedSessions.has(id) === closed) return { closed };
-    // Closing only changes list visibility; never delete history or interrupt an agent.
     this.closedSessions = saveSessionFlag(this.dir, 'closed', this.closedSessions, id, closed);
     this.emit('list');
     return { closed };
   }
-  // Projects in most-recently-used order. Each names its newest session as the source for `new`.
   projects() {
     const projects = new Map();
     for (const item of this.matches('', true, byRecency).matches) {
-      if (projects.has(item.cwd) || this.tempDirs.some(dir => inside(item.cwd, dir))) continue;
+      if (projects.has(item.cwd) || this.tempDirs.some(dir => isInsideDir(item.cwd, dir))) continue;
       projects.set(item.cwd, { cwd: item.cwd, sessionId: item.id });
     }
     return [...projects.values()];
@@ -205,7 +202,7 @@ export class SessionService extends EventEmitter {
   }
   read(id) {
     const item = this.live.get(id);
-    if (item) return this.coordination.decorate(item.read(() => {
+    if (item) return this.decorateState(item.read(() => {
       const { file } = item.state;
       if (!isInside(file, this.roots)) return undefined;
       let saved = this.catalog.get(id);
@@ -217,7 +214,7 @@ export class SessionService extends EventEmitter {
     const saved = this.catalog.get(id);
     if (!saved) throw new Error('Session not found');
     if (!isInside(saved.file, this.roots)) throw new Error('Session is outside configured roots');
-    return this.coordination.decorate(readSession(saved.file));
+    return this.decorateState(readSession(saved.file));
   }
   async view(id) {
     const state = this.read(id);
@@ -273,7 +270,7 @@ export class SessionService extends EventEmitter {
   async command(id, requestId, input) {
     const command = validateCommand(input);
     return this.journal.execute(id, requestId, command, () => {
-      this.coordination.assertPhoneWritable(id);
+      this.assertWritable(id);
       return this.dispatch(id, requestId, command);
     });
   }
@@ -309,7 +306,7 @@ export class SessionService extends EventEmitter {
     return this.starting.size + busy.size;
   }
   freshWorkerSession(cwd, modelCacheKey, options) {
-    return this.workerSession({ cwd, modelCacheKey }, this.coordination.ordinaryOptions(options), true);
+    return this.workerSession({ cwd, modelCacheKey }, this.ordinaryOptions(options), true);
   }
   workerSession(meta, workerOptions, discardEmpty = false) {
     return new WorkerSession(meta, {
@@ -319,7 +316,7 @@ export class SessionService extends EventEmitter {
       exited: item => {
         if (item.prepared) return;
         const { id } = item.state;
-        this.coordination.exited(id);
+        for (const plugin of this.plugins || []) plugin.onWorkerExit?.(id);
         this.scan();
         if (discardEmpty && this.live.get(id) === item && !this.catalog.has(id)) this.live.delete(id);
       },
@@ -333,8 +330,7 @@ export class SessionService extends EventEmitter {
       return {};
     }
     source ??= this.read(id);
-    if (!this.roots.some(root => inside(source.file, root))) throw new Error('Session is outside configured roots');
-    // A saved source starts a host-owned worker, the same as resuming it would.
+    if (!this.roots.some(root => isInsideDir(source.file, root))) throw new Error('Session is outside configured roots');
     if (this.live.get(id)?.resumable ?? true) {
       if (!this.allowResume) throw new Error('Saved-session resume is disabled locally. Start serve without --no-allow-resume to enable it.');
     }
@@ -344,7 +340,7 @@ export class SessionService extends EventEmitter {
   freshKey(cwd, sessionDir) {
     if (cwd) cwd = canonical(cwd);
     if (sessionDir) sessionDir = canonical(sessionDir);
-    const agentDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
+    const agentDir = piAgentDir();
     const hash = createHash('sha256').update(JSON.stringify([cwd || this.blankDir, sessionDir || this.roots[0], this.workerOptions]));
     const files = ['settings.json', 'models.json', 'auth.json', 'mcp.json', 'trust.json'].map(name => join(agentDir, name));
     if (cwd) files.push(...['settings.json', 'models.json', 'mcp.json', 'SYSTEM.md', 'APPEND_SYSTEM.md'].map(name => join(cwd, '.pi', name)));
@@ -367,7 +363,7 @@ export class SessionService extends EventEmitter {
       const candidate = join(this.blankDir, n === 1 ? name : `${name}-${n}`);
       try { mkdirSync(candidate); cwd = candidate; } catch (e) { if (e.code !== 'EEXIST') throw e; }
     }
-    return { cwd, sessionDir: join(this.roots[0], '--' + cwd.replace(/^[\\/]/, '').replace(/[\\/:]/g, '-') + '--') };
+    return { cwd, sessionDir: join(this.roots[0], sessionDirSlug(cwd)) };
   }
   async discardPreparation(entry) {
     await entry?.item?.close();
@@ -463,7 +459,7 @@ export class SessionService extends EventEmitter {
         if (this.stopping) throw new Error('Pi Remote is stopping');
         if (typeof info?.sessionFile !== 'string' || typeof info.sessionId !== 'string') throw new Error('Pi did not provide a new session');
         const file = canonical(info.sessionFile);
-        if (!inside(file, sessionDir)) throw new Error('New session is outside configured roots');
+        if (!isInsideDir(file, sessionDir)) throw new Error('New session is outside configured roots');
         if (existing.has(relative(directory, file).split(sep)[0])) throw new Error('Pi did not provide a fresh session');
         if (!matchesSettings({ model: info.model && `${info.model.provider}/${info.model.id}`, thinkingLevel: info.thinkingLevel }, settings)) {
           throw new Error('Pi could not start a new session with the current model and reasoning effort.');
@@ -490,7 +486,12 @@ export class SessionService extends EventEmitter {
     const actual = await this.view(id);
     if (this.stopping) throw new Error('Pi Remote is stopping');
     if (actual.id !== id || !statSync(actual.cwd).isDirectory()) throw new Error('Invalid saved session');
-    const options = this.assistant.options(actual, this.workerOptions) ?? this.coordination.options(actual, this.workerOptions);
+    let options;
+    for (const plugin of this.plugins || []) {
+      options = plugin.resolveWorkerOptions?.(actual, this.workerOptions);
+      if (options !== undefined) break;
+    }
+    options ??= this.ordinaryOptions(this.workerOptions);
     const item = this.workerSession(actual, options);
     try {
       const rpcState = await item.start();
@@ -505,7 +506,7 @@ export class SessionService extends EventEmitter {
     } catch (e) { await item.close(); throw e; }
   }
   async handoff(id) {
-    if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw Object.assign(new Error('Invalid session ID.'), { code: 'EHANDOFF' });
+    if (!isSessionId(id)) throw Object.assign(new Error('Invalid session ID.'), { code: 'EHANDOFF' });
     if (this.stopping) throw Object.assign(new Error('Pi Remote is stopping. Try again shortly.'), { code: 'EHANDOFF' });
     const item = this.live.get(id);
     if (!item?.managed) throw Object.assign(new Error('This session is not owned by this host. Close its other Pi terminal before resuming here.'), { code: 'EHANDOFF' });
@@ -514,7 +515,7 @@ export class SessionService extends EventEmitter {
   }
   async answer(id, requestId, answer) {
     return this.journal.execute(id, requestId, { type: 'answer', answer }, async () => {
-      this.coordination.assertPhoneWritable(id);
+      this.assertWritable(id);
       const item = this.live.get(id);
       if (!item) throw new Error('Dialog is no longer active');
       return item.answer(answer);
@@ -534,10 +535,10 @@ export class SessionService extends EventEmitter {
           !item || item.state.status === 'starting' ? this.idleBeforeRestart.get(id) : undefined;
         return Number.isFinite(lastPromptAt) ? { id, status: 'idle', lastPromptAt } : id;
       });
-      writeFileSync(file + '.tmp', JSON.stringify(entries), { mode: 0o600 });
-      renameSync(file + '.tmp', file);
+      writeFileAtomic(file, JSON.stringify(entries));
     }
-    this.stopping = true; this.coordination.close(); this.assistant.close();
+    this.stopping = true;
+    for (const plugin of this.plugins || []) plugin.close?.();
     await this.historyReader.close();
     const prepared = this.prepared; this.prepared = undefined;
     const sessions = new Set([...this.live.values(), ...this.starting, prepared?.item].filter(Boolean));

@@ -1,4 +1,4 @@
-import { JsonLines } from '../../src/rpc.mjs';
+import { JsonLines } from '../helpers.mjs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';

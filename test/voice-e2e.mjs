@@ -32,8 +32,7 @@ const diagnostics = async () => {
     eventCounts: data.eventCounts, phase: data.phase, text: data.text, notice: data.notice, closed: data.closed, outcome: data.outcome }));
 };
 try {
-  host = await startHost({ dir, config, port: 0, roots: [], relayUrl: '', publicUrl: 'http://127.0.0.1:8787' });
-  host.service.voiceOptions = {
+  host = await startHost({ dir, config, port: 0, roots: [], relayUrl: '', publicUrl: 'http://127.0.0.1:8787', voiceOptions: {
     ...(!liveFile ? { readAuth: async () => {
       if (mode === 'auth-held') await new Promise(resolve => { releaseAuth = resolve; });
       return { token: 'private-test-token', account: 'private-test-account' };
@@ -57,7 +56,7 @@ try {
       if (mode === 'oversized') return new Response(sdp + 'x'.repeat(256 * 1024));
       return new Response(sdp, { status: 201 });
     }
-  };
+  } });
   const origin = `http://127.0.0.1:${host.http.address().port}`, states = [];
   for (const [title, model] of [['Voice Alpha', 'openai-codex/gpt-5.4'], ['Voice Beta', 'claude-sdk/claude-sonnet-5-5']]) {
     const file = join(dir, title + '.jsonl'); writeFileSync(file, '');

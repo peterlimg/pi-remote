@@ -1,25 +1,18 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
-import { homedir } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { secret, equalSecret } from './config.mjs';
 import { sessionKey, canonical } from './locks.mjs';
 import { taskText } from '../web/protocol.js';
 import { requestKey } from './commands.mjs';
+import { ASSISTANT_EVENT_PREFIX, isSessionId, piAgentDir, publicError, sessionDirSlug, writeFileAtomic } from './shared.mjs';
 
-// Miso: one host-owned conversation that watches every independent session.
-// The host records events and drafts. Only the authenticated phone can answer or approve sends.
-const extension = fileURLToPath(new URL('../extension/coordinator.mjs', import.meta.url));
-const EVENT_PREFIX = '[Pi Remote session events]\n';
+const EVENT_PREFIX = ASSISTANT_EVENT_PREFIX;
 const KEEP_EVENTS = 200;
-// Every check-in carries its own facts, so Miso needs only a short tail of its history.
 const COMPACT_AT = 30000, KEEP_RECENT_TOKENS = 4000;
 const COMPACT_NOTE = 'Keep the user\'s standing instructions and preferences for Miso, unresolved requests, and draft IDs awaiting review. Drop per-session status narration; the host sends current facts with every check-in.';
-const publicError = (message, status = 400) => Object.assign(new Error(message), { public: true, status });
-// The user's installed pi-usage, so their Codex Fast setting also applies to Miso.
 function usageExtension(env = {}) {
-  const agent = env.PI_CODING_AGENT_DIR || process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
+  const agent = piAgentDir(env);
   try {
     if (!JSON.parse(readFileSync(join(agent, 'settings.json'), 'utf8')).packages?.includes('npm:@narumitw/pi-usage')) return [];
     const manifest = join(agent, 'npm', 'node_modules', '@narumitw', 'pi-usage', 'package.json');
@@ -46,16 +39,16 @@ function validate(data) {
   data.observed ??= {};
   if (!data.observed || typeof data.observed !== 'object' || Array.isArray(data.observed) || Object.values(data.observed).some(key => typeof key !== 'string')) throw new Error('Invalid assistant observations');
   data.drafts ??= [];
-  if (!Array.isArray(data.drafts) || data.drafts.some(draft => typeof draft?.id !== 'string' || typeof draft.sessionId !== 'string' ||
-    !/^[a-zA-Z0-9_-]{8,100}$/.test(draft.id) || !/^[a-f0-9]{64}$/.test(draft.sessionId) ||
+  if (!Array.isArray(data.drafts) || data.drafts.some(draft => typeof draft?.id !== 'string' || !isSessionId(draft.sessionId) ||
+    !/^[a-zA-Z0-9_-]{8,100}$/.test(draft.id) ||
     typeof draft.text !== 'string' || !draft.text.trim() || draft.text.length > 4000 || draft.text.trimStart().startsWith('/') || !Number.isSafeInteger(draft.revision) || draft.revision < 1 ||
     !['drafted', 'cancelled', 'delivering', 'delivered', 'uncertain'].includes(draft.state))) throw new Error('Invalid assistant drafts');
   return data;
 }
 
 export class Assistant {
-  constructor(service, { delay = 30000 } = {}) {
-    this.service = service; this.delay = delay; this.path = join(service.dir, 'assistant.json');
+  constructor(service, { delay = 30000, push, assistantExtension } = {}) {
+    this.service = service; this.delay = delay; this.push = push; this.assistantExtension = assistantExtension; this.path = join(service.dir, 'assistant.json');
     this.seen = new Map(); this.viewers = new Map(); this.waking = false;
     try {
       this.record = validate(JSON.parse(readFileSync(this.path, 'utf8')));
@@ -73,17 +66,18 @@ export class Assistant {
     service.on('state', id => this.observe(id));
   }
   get id() { return this.record?.id; }
+  setOrigin(origin) { this.origin = origin; }
+  isDependent(id) { return id === this.id; }
+  resolveWorkerOptions(meta, options) { return this.options(meta, options); }
   close() { clearTimeout(this.timer); this.timer = undefined; }
   check() { if (this.error) throw publicError(this.error, 503); }
   save() {
-    const temp = this.path + '.' + randomUUID() + '.tmp';
-    try { writeFileSync(temp, JSON.stringify(this.record), { flag: 'wx', mode: 0o600 }); renameSync(temp, this.path); }
+    try { writeFileAtomic(this.path, JSON.stringify(this.record)); }
     catch (error) {
       console.error('Could not save assistant state:', error);
       this.error = 'Assistant state could not be saved. Check host storage before continuing.';
       throw publicError(this.error, 503);
     }
-    finally { rmSync(temp, { force: true }); }
   }
   // Returns undefined for every other session so ordinary options apply.
   options(meta, options) {
@@ -96,7 +90,7 @@ export class Assistant {
     // Trusting Miso's private folder loads only this host-written settings file; other project resources stay disabled.
     mkdirSync(join(this.record.cwd, '.pi'), { recursive: true, mode: 0o700 });
     writeFileSync(join(this.record.cwd, '.pi', 'settings.json'), JSON.stringify({ compaction: { keepRecentTokens: KEEP_RECENT_TOKENS } }), { mode: 0o600 });
-    const args = ['--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-context-files', '--approve', '-e', extension, ...usageExtension(options.env), '--tools', 'sessions'];
+    const args = ['--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-context-files', '--approve', '-e', this.assistantExtension, ...usageExtension(options.env), '--tools', 'sessions'];
     if (meta.model) args.push('--model', meta.model);
     if (meta.thinkingLevel) args.push('--thinking', meta.thinkingLevel);
     return { ...options, args: [...(options.args || []), ...args], env: { ...options.env,
@@ -109,7 +103,7 @@ export class Assistant {
     if (!this.record) {
       const cwd = join(this.service.dir, 'assistant');
       mkdirSync(cwd, { recursive: true, mode: 0o700 });
-      const real = canonical(cwd), sessionDir = join(this.service.roots[0], '--' + real.replace(/^[\\/]/, '').replace(/[\\/:]/g, '-') + '--');
+      const real = canonical(cwd), sessionDir = join(this.service.roots[0], sessionDirSlug(real));
       const id = randomUUID(), file = join(sessionDir, `pi-remote-assistant-${id}.jsonl`), timestamp = new Date().toISOString();
       mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
       writeFileSync(file, [{ type: 'session', version: 3, id, timestamp, cwd: real }, { type: 'session_info', id: randomUUID(), parentId: null, timestamp, name: 'Miso' }]
@@ -127,7 +121,7 @@ export class Assistant {
   }
   viewing(client, sessionId) {
     if (sessionId === null) { this.viewers.delete(client); return; }
-    if (typeof sessionId !== 'string' || !/^[a-f0-9]{64}$/.test(sessionId)) throw publicError('Invalid viewed session.');
+    if (!isSessionId(sessionId)) throw publicError('Invalid viewed session.');
     this.viewers.set(client, { sessionId, until: Date.now() + 45000 });
     let changed = false;
     for (const event of this.record?.events || []) if (event.sessionId === sessionId && event.delivery === 'pending') {

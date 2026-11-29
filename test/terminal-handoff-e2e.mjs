@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { startHost } from '../src/host.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { sessionKey } from '../src/locks.mjs';
-import { JsonLines } from '../src/rpc.mjs';
+import { JsonLines } from './helpers.mjs';
 import { socket, until } from './helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pi-terminal-handoff-'));

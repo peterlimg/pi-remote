@@ -15,7 +15,7 @@ test('Miso keeps failed check-ins useful and background compaction out of the ch
     await page.goto(`http://127.0.0.1:${host.http.address().port}/#token=${config.clientToken}`);
     await page.locator('#assistant-open').click();
     await expect(page.locator('#title')).toHaveText('Miso');
-    const id = host.service.assistant.id, event = { sessionId: 'a'.repeat(64), kind: 'finished', title: 'Video',
+    const id = host.assistant.id, event = { sessionId: 'a'.repeat(64), kind: 'finished', title: 'Video',
       snapshot: { preview: 'Compressed video is ready.' }, at: new Date().toISOString() };
     let compactions = 0;
     host.service.live.get(id).worker.on('event', event => { if (event.type === 'compaction_end') compactions++; });

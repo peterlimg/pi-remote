@@ -256,7 +256,5 @@ export async function progress(ui, title, task, hint = '') {
   finally { controller.abort(); unsubscribe(); ui.setWidget(key, undefined); }
 }
 
-// `phoneLogin.verify` is replaceable so the extension flow test can stand in for the network.
-export const phoneLogin = { verify: verifyRelay };
-export const checkRelay = (ui, config) => progress(ui, 'Checking phone login...',
-  signal => phoneLogin.verify(config, AbortSignal.any([signal, AbortSignal.timeout(90000)])), wakeHint(config));
+export const checkRelay = (ui, config, { verify = verifyRelay } = {}) => progress(ui, 'Checking phone login...',
+  signal => verify(config, AbortSignal.any([signal, AbortSignal.timeout(90000)])), wakeHint(config));

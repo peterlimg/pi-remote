@@ -3,9 +3,10 @@ import { promisify } from 'node:util';
 import { realpathSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname, basename, relative } from 'node:path';
 import { devNull } from 'node:os';
+import { publicError } from './shared.mjs';
 
 const execute = promisify(execFile);
-const fail = message => Object.assign(new Error(message), { public: true, status: 409 });
+const fail = message => publicError(message, 409);
 async function git(cwd, args, extra = {}) {
   const env = { ...process.env };
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) delete env[name];

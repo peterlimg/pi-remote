@@ -1,14 +1,16 @@
 import { readdirSync, readFileSync, statSync, realpathSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { validateImages, MAX_IMAGES } from '../web/images.js';
 import { sessionKey } from './locks.mjs';
 import { parseTaskInput, taskInputText } from './task-input.mjs';
 import { sessionTitle } from './session-title.mjs';
+import { EXTENSION_INPUT, isSessionId, piAgentDir } from './shared.mjs';
+
+export { EXTENSION_INPUT };
 
 export function rootsFromEnv() {
-  return (process.env.PI_REMOTE_SESSION_DIRS || join(homedir(), '.pi', 'agent', 'sessions'))
+  return (process.env.PI_REMOTE_SESSION_DIRS || join(piAgentDir(), 'sessions'))
     .split(process.platform === 'win32' ? ';' : ':').filter(Boolean).map(root => resolve(root));
 }
 export function isInside(file, roots) {
@@ -35,10 +37,7 @@ function imageReference(part) {
     return { id: createHash('sha256').update(part.mimeType).update(part.data).digest('hex'), mimeType: part.mimeType };
   } catch { return undefined; }
 }
-// Extensions post `display: false` custom messages for the model only; Pi's terminal hides them too.
 export const shown = message => message.role !== 'custom' || !!message.display;
-// Pi stores prompts extensions send as plain user messages; Pi Remote's extension records their text.
-export const EXTENSION_INPUT = 'pi-remote-extension-input';
 export const lastPromptTime = (messages = [], fallback = 0) => messages.findLast(message =>
   message.role === 'user' && message.source !== 'extension' && Number.isFinite(message.timestamp))?.timestamp ?? fallback;
 export function takeText(pending, text) {
@@ -171,6 +170,21 @@ export function usageTotals(entries) {
   }
   return totals;
 }
+export function walkBranch(nodes, leafId) {
+  const branch = [], visited = new Set();
+  for (let node = nodes.get(leafId); node; node = nodes.get(node.parentId)) {
+    if (visited.has(node.id)) throw new Error('Session has a parent cycle');
+    visited.add(node.id); branch.push(node);
+  }
+  branch.reverse();
+  return { branch, visited };
+}
+export function entryModel(entry) {
+  if (entry.type === 'model_change') return `${entry.provider}/${entry.modelId}`;
+  if (entry.type === 'message' && entry.message?.role === 'assistant' && entry.message.provider && entry.message.model) {
+    return `${entry.message.provider}/${entry.message.model}`;
+  }
+}
 function readBranch(file) {
   const info = statSync(file);
   if (info.size > 32 * 1024 * 1024) throw new Error('Session exceeds the 32 MiB browsing limit');
@@ -180,7 +194,6 @@ function readBranch(file) {
     if (!lines[i].trim()) continue;
     try { entries.push(JSON.parse(lines[i])); }
     catch { if (i !== lines.length - 1) throw new Error('Invalid session JSONL'); }
-    // Session roots can also contain subagent transcripts and other JSONL formats.
     if (entries.length === 1 && entries[0]?.type !== 'session') {
       throw Object.assign(new Error('Not a Pi session'), { code: 'NOT_PI_SESSION' });
     }
@@ -188,17 +201,12 @@ function readBranch(file) {
   const header = entries[0];
   if (header?.type !== 'session' || !header.cwd || !header.id) throw new Error('Not a Pi session');
   const nodes = new Map(entries.filter(x => x.id && x.type !== 'session').map(x => [x.id, x]));
-  let leaf = entries.filter(x => x.type !== 'session' && x.id).at(-1);
-  const branch = [], visited = new Set();
-  while (leaf) {
-    if (visited.has(leaf.id)) throw new Error('Session has a parent cycle');
-    visited.add(leaf.id); branch.push(leaf); leaf = nodes.get(leaf.parentId);
-  }
-  branch.reverse();
+  const leaf = entries.filter(x => x.type !== 'session' && x.id).at(-1);
+  const { branch } = walkBranch(nodes, leaf?.id);
   return { info, entries, header, branch };
 }
 export function readSessionImage(file, imageId) {
-  if (typeof imageId !== 'string' || !/^[a-f0-9]{64}$/.test(imageId)) throw new Error('Invalid image ID');
+  if (!isSessionId(imageId)) throw new Error('Invalid image ID');
   const { branch } = readBranch(file);
   for (const entry of branch) {
     const content = entry.type === 'custom_message' && entry.display ? entry.content : entry.type === 'message' && shown(entry.message) ? entry.message?.content : undefined;
@@ -230,9 +238,7 @@ export function readSession(file) {
   }
   const { entries, header, branch } = readBranch(file);
   const allMessages = branchMessages(branch, x => x.id);
-  const modelEntry = branch.findLast(x => x.type === 'model_change' || (x.type === 'message' && x.message?.role === 'assistant' && x.message.provider && x.message.model));
-  const model = modelEntry?.type === 'model_change' ? `${modelEntry.provider}/${modelEntry.modelId}` :
-    modelEntry ? `${modelEntry.message.provider}/${modelEntry.message.model}` : undefined;
+  const model = branch.map(entryModel).findLast(Boolean);
   const thinkingLevel = branch.findLast(x => x.type === 'thinking_level_change')?.thinkingLevel;
   const name = entries.filter(x => x.type === 'session_info' && x.name).at(-1)?.name;
   return { id: sessionKey(file), piSessionId: header.id, file: realpathSync(file), cwd: header.cwd,
@@ -241,40 +247,41 @@ export function readSession(file) {
     status: 'saved', messages: allMessages.slice(-100),
     historyTruncated: allMessages.length > 100 };
 }
-// Parsed sessions keyed by file. Unchanged files (same size and mtime) are not reparsed:
-// a full parse of a large history takes seconds and blocks the host on every scan.
-const parsed = new Map();
-export function discover(roots) {
-  const sessions = new Map(), warnings = [], seen = new Set();
-  let count = 0;
-  function walk(dir, depth = 0) {
-    if (depth > 6 || count >= 5000) return;
-    let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); }
-    catch (e) { if (e.code !== 'ENOENT') warnings.push('Cannot read ' + dir); return; }
-    for (const entry of entries) {
-      if (count >= 5000) break;
-      const file = join(dir, entry.name);
-      if (entry.isDirectory()) walk(file, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
-        count++;
-        if (!isInside(file, roots)) continue;
-        seen.add(file);
-        try {
-          const { size, mtimeMs } = statSync(file), cached = parsed.get(file);
-          let result = cached?.size === size && cached.mtimeMs === mtimeMs ? cached.result : undefined;
-          if (!result) {
-            try { result = { session: readSession(file) }; } catch (error) { result = { error }; }
-            parsed.set(file, { size, mtimeMs, result });
-          }
-          if (result.error) throw result.error;
-          sessions.set(result.session.id, result.session);
-        } catch (e) { if (e.code !== 'NOT_PI_SESSION') warnings.push(entry.name + ': ' + e.message); }
+export class SessionCatalog {
+  constructor() { this.parsed = new Map(); }
+  discover(roots) {
+    const sessions = new Map(), warnings = [], seen = new Set();
+    let count = 0;
+    const walk = (dir, depth = 0) => {
+      if (depth > 6 || count >= 5000) return;
+      let entries;
+      try { entries = readdirSync(dir, { withFileTypes: true }); }
+      catch (e) { if (e.code !== 'ENOENT') warnings.push('Cannot read ' + dir); return; }
+      for (const entry of entries) {
+        if (count >= 5000) break;
+        const file = join(dir, entry.name);
+        if (entry.isDirectory()) walk(file, depth + 1);
+        else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+          count++;
+          if (!isInside(file, roots)) continue;
+          seen.add(file);
+          try {
+            const { size, mtimeMs } = statSync(file), cached = this.parsed.get(file);
+            let result = cached?.size === size && cached.mtimeMs === mtimeMs ? cached.result : undefined;
+            if (!result) {
+              try { result = { session: readSession(file) }; } catch (error) { result = { error }; }
+              this.parsed.set(file, { size, mtimeMs, result });
+            }
+            if (result.error) throw result.error;
+            sessions.set(result.session.id, result.session);
+          } catch (e) { if (e.code !== 'NOT_PI_SESSION') warnings.push(entry.name + ': ' + e.message); }
+        }
       }
-    }
+    };
+    roots.forEach(root => walk(root));
+    for (const file of this.parsed.keys()) if (!seen.has(file)) this.parsed.delete(file);
+    if (count >= 5000) warnings.push('Session scan capped at 5000 files');
+    return { sessions, warnings };
   }
-  roots.forEach(root => walk(root));
-  for (const file of parsed.keys()) if (!seen.has(file)) parsed.delete(file);
-  if (count >= 5000) warnings.push('Session scan capped at 5000 files');
-  return { sessions, warnings };
 }
+export function discover(roots) { return new SessionCatalog().discover(roots); }

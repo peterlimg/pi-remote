@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync, renameSync, openSync, closeSync, fchmodSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, openSync, closeSync, fchmodSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { loadConfig, dataDir, parseObject } from '../src/config.mjs';
 import { hostStatus, restartHost, handoffSession } from '../src/control.mjs';
+import { CLAUDE_SDK_CHECKPOINT, writeFileAtomic } from '../src/shared.mjs';
 
 function ownedSessions(dir, pid) {
   return readdirSync(join(dir, 'locks')).flatMap(name => {
@@ -26,9 +27,7 @@ export async function restartAndResume(config = loadConfig(), dir = dataDir(), {
     const ids = ownedSessions(dir, before.pid).map(item => item.id), file = join(dir, 'resume-sessions.json');
     const current = await hostStatus(config, 'GET', dir, { idleOnly });
     if (current?.pid === before.pid && !current.closing) {
-      const temp = file + '.' + randomUUID() + '.tmp';
-      writeFileSync(temp, JSON.stringify(ids), { mode: 0o600 });
-      renameSync(temp, file);
+      writeFileAtomic(file, JSON.stringify(ids));
     }
   }
   return restartHost(config, dir, { idleOnly, execPath: before?.execPath });
@@ -83,7 +82,7 @@ async function legacyIdle(config, dir, pid) {
       const entries = readFileSync(item.file, 'utf8').trim().split('\n').map(JSON.parse);
       const last = entries.findLastIndex(entry => entry.message?.role === 'assistant' && entry.message.provider === 'claude-sdk');
       if (last < 0 || !['stop', 'length'].includes(entries[last].message.stopReason)) return true;
-      return entries.findLastIndex(entry => entry.type === 'custom' && entry.customType === 'claude-sdk-checkpoint') > last;
+      return entries.findLastIndex(entry => entry.type === 'custom' && entry.customType === CLAUDE_SDK_CHECKPOINT) > last;
     });
   });
 }

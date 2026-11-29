@@ -2,11 +2,11 @@ import { parentPort } from 'node:worker_threads';
 import { createReadStream } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { branchMessages, cleanMessage, shown, textContent, takeText, noteTaskTiming, lastPromptTime, omittedMessages, EXTENSION_INPUT } from './catalog.mjs';
+import { branchMessages, cleanMessage, shown, textContent, takeText, noteTaskTiming, lastPromptTime, omittedMessages, EXTENSION_INPUT, walkBranch, entryModel } from './catalog.mjs';
 import { messageKey, sessionTitle, unnamed } from '../web/protocol.js';
 import { splitVideoMessage } from '../web/videos.js';
 import { validateImages } from '../web/images.js';
-import { parseTaskInput, TASK_INPUT } from './task-input.mjs';
+import { isSessionId } from './shared.mjs';
 
 const indexes = new Map();
 const hash = text => createHash('sha256').update(text || '').digest('hex');
@@ -25,7 +25,7 @@ function addEntry(index, entry, offset, length) {
       hasImages: Array.isArray(message.content) && message.content.some(part => part.type === 'image'),
       userHash: message.role === 'user' ? hash(textContent(message.content).slice(0, 24000)) : undefined } : {}),
     inputHash: entry.type === 'custom' && entry.customType === EXTENSION_INPUT && typeof entry.data?.text === 'string' ? hash(entry.data.text) : undefined,
-    model: entry.type === 'model_change' ? `${entry.provider}/${entry.modelId}` : message?.role === 'assistant' && message.provider && message.model ? `${message.provider}/${message.model}` : undefined,
+    model: entryModel(entry),
     thinkingLevel: entry.thinkingLevel };
   index.nodes.set(node.id, node); index.leaf = node.id;
   if (node.role) index.aliases.set(messageKey(node), node.id);
@@ -70,12 +70,7 @@ const resolveId = (index, id) => index.nodes.has(id) ? id : index.aliases.get(id
 function getBranch(index, tips) {
   const tip = tips?.map(id => resolveId(index, id)).find(Boolean) || index.leaf;
   if (index.branch?.tip === tip) return index.branch;
-  const entries = [], visited = new Set();
-  for (let node = index.nodes.get(tip); node; node = index.nodes.get(node.parentId)) {
-    if (visited.has(node.id)) throw new Error('Session has a parent cycle');
-    visited.add(node.id); entries.push(node);
-  }
-  entries.reverse();
+  const { branch: entries, visited } = walkBranch(index.nodes, tip);
   const rows = [], positions = new Map(), pending = [], task = {}, omitted = omittedMessages(entries);
   for (const entry of entries) {
     if (entry.inputHash) pending.push(entry.inputHash);
@@ -112,34 +107,18 @@ async function run({ op, file, before, after, tips, expectedTip, imageId, messag
   if (expectedTip && !branch.ids.has(expectedTip)) throw new Error('Conversation changed. Return to latest messages.');
   const handle = await open(file, 'r');
   try {
-    if (op === 'taskRecovery') {
-      const recorded = new Map(), calls = new Map(), results = new Set(), failedTools = [];
-      let generation, duplicate = false, invalid = false;
+    if (op === 'branchMessages') {
+      const messages = [];
       for (const node of branch.entries) {
         if (node.type !== 'message') continue;
         const { message } = await readEntry(handle, node);
-        if (message?.role === 'user') {
-          const content = textContent(message.content), input = parseTaskInput(content);
-          if (input) {
-            generation = input.generation;
-            for (const item of input.messages) { if (recorded.has(item.id)) duplicate = true; recorded.set(item.id, item.text); }
-          } else if (generation || content.startsWith(TASK_INPUT)) invalid = true;
-        }
-        if (message?.role === 'assistant' && Array.isArray(message.content)) for (const call of message.content.filter(part => part.type === 'toolCall')) {
-          if (typeof call.id !== 'string' || !call.id || calls.has(call.id)) invalid = true;
-          calls.set(call.id, { id: call.id, name: call.name, generation });
-        }
-        if (message?.role === 'toolResult') {
-          const call = calls.get(message.toolCallId);
-          if (!call || results.has(message.toolCallId) || call.name !== message.toolName) invalid = true;
-          results.add(message.toolCallId);
-          if (message.isError && ['edit', 'write', 'bash'].includes(call?.name)) failedTools.push(call);
-        }
+        if (!message) continue;
+        if (message.role === 'user') messages.push({ role: 'user', text: textContent(message.content) });
+        else if (message.role === 'assistant') messages.push({ role: 'assistant', toolCalls: Array.isArray(message.content) ? message.content.filter(part => part.type === 'toolCall').map(call => ({ id: call.id, name: call.name })) : [] });
+        else if (message.role === 'toolResult') messages.push({ role: 'toolResult', toolCallId: message.toolCallId, toolName: message.toolName, isError: !!message.isError });
       }
       const after = await handle.stat();
-      return { cwd: index.header.cwd, recorded: [...recorded.keys()], bodies: [...recorded].map(([id, text]) => ({ id, text })), duplicate, invalid,
-        complete: index.offset === index.size && after.size === index.size && after.mtimeMs === index.mtimeMs,
-        pendingTools: [...calls.values()].filter(call => !results.has(call.id)), failedTools };
+      return { cwd: index.header.cwd, complete: index.offset === index.size && after.size === index.size && after.mtimeMs === index.mtimeMs, messages };
     }
     if (op === 'metadata' || op === 'page') {
       if (!branch.title) {
@@ -149,7 +128,7 @@ async function run({ op, file, before, after, tips, expectedTip, imageId, messag
       if (op === 'metadata') return { title: branch.title, lastPromptAt };
     }
     if (op === 'image') {
-      if (typeof imageId !== 'string' || !/^[a-f0-9]{64}$/.test(imageId)) throw new Error('Invalid image ID');
+      if (!isSessionId(imageId)) throw new Error('Invalid image ID');
       for (const row of branch.rows) {
         if (!row.hasImages) continue;
         const entry = await readEntry(handle, row);

@@ -2,10 +2,20 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { publicError } from './shared.mjs';
 
 const CALL_URL = 'https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas';
-let activeCalls = 0;
-const failure = message => Object.assign(new Error(message), { public: true });
+const failure = message => publicError(message);
+
+export class VoicePool {
+  constructor(maxConcurrent = 4) { this.maxConcurrent = maxConcurrent; this.active = 0; }
+  acquire() {
+    if (this.active >= this.maxConcurrent) return false;
+    this.active++;
+    return true;
+  }
+  release() { if (this.active > 0) this.active--; }
+}
 
 export async function readVoiceAuth() {
   // shortcut: Codex owns login/refresh; ask for a fresh login when its saved token expires.
@@ -32,16 +42,15 @@ async function readAnswer(response) {
   return sdp;
 }
 
-// Authorize SDP only. Audio and transcripts use the browser's direct WebRTC connection, never a host sideband.
 export class VoiceSession {
-  constructor({ emit, readAuth = readVoiceAuth, fetchImpl = fetch }) {
-    Object.assign(this, { emit, readAuth, fetchImpl });
+  constructor({ emit, readAuth = readVoiceAuth, fetchImpl = fetch, pool = new VoicePool() }) {
+    Object.assign(this, { emit, readAuth, fetchImpl, pool });
   }
   get active() { return this.call; }
   cancel(id) {
     const call = this.call;
     if (!call || id !== undefined && call.id !== id) return;
-    this.call = undefined; activeCalls--;
+    this.call = undefined; this.pool.release();
     clearTimeout(call.deadline); call.controller.abort();
   }
   async start({ id, sessionId, model, format, sdp }) {
@@ -50,8 +59,8 @@ export class VoiceSession {
       (sdp.match(/^m=audio /gm) || []).length !== 1 || (sdp.match(/^m=application /gm) || []).length !== 1 ||
       /^m=(?!audio |application )/m.test(sdp)) throw failure('Invalid voice connection.');
     if (this.call) throw failure('Finish or cancel the current dictation first.');
-    if (activeCalls >= 4 || Date.now() - (this.lastStart || 0) < 3000) throw failure('Please wait a moment before recording again.');
-    this.lastStart = Date.now(); activeCalls++;
+    if (Date.now() - (this.lastStart || 0) < 3000 || !this.pool.acquire()) throw failure('Please wait a moment before recording again.');
+    this.lastStart = Date.now();
     const call = this.call = { id, sessionId, model, controller: new AbortController() };
     call.deadline = setTimeout(() => {
       this.emit({ id, sessionId, error: 'Dictation reached its time limit. Try recording again.' });

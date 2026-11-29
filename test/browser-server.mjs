@@ -10,12 +10,13 @@ import { acquireLock, sessionKey } from '../src/locks.mjs';
 import { socket, until } from './helpers.mjs';
 import { cleanMessage } from '../src/catalog.mjs';
 import { videoMessage } from '../web/videos.js';
+import { prototypeAssets } from './prototype-assets.mjs';
 const dir = mkdtempSync(join(tmpdir(), 'pi-remote-browser-'));
 const config = { ...loadConfig(dir), clientToken: 'browser-test-token-only-123456789012345', bridgeToken: 'browser-test-bridge-token-only-1234567890' };
 const scanRoot = join(dir, 'saved'); mkdirSync(scanRoot);
 for (let i = 0; i < 20; i++) writeFileSync(join(scanRoot, `damaged-${i}.jsonl`), 'invalid JSON\n');
 const nativePull = process.argv.includes('--native-pull');
-const host = await startHost({ dir, config, port: browserPort, roots: [scanRoot], workerOptions: nativePull ? {
+const host = await startHost({ dir, config, port: browserPort, roots: [scanRoot], extraAssets: prototypeAssets, workerOptions: nativePull ? {
   bin: process.execPath, prefix: [fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url))]
 } : undefined });
 const agents = [], locks = [];

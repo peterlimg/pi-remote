@@ -1,6 +1,22 @@
 import WebSocket from 'ws';
 import { randomUUID } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import { sealClient } from '../src/e2e.mjs';
+
+export class JsonLines {
+  constructor(onValue, max = 8 * 1024 * 1024) { this.decoder = new StringDecoder('utf8'); this.buffer = ''; this.onValue = onValue; this.max = max; }
+  push(chunk) {
+    this.buffer += this.decoder.write(chunk);
+    let index;
+    while ((index = this.buffer.indexOf('\n')) >= 0) {
+      const line = this.buffer.slice(0, index).replace(/\r$/, '');
+      this.buffer = this.buffer.slice(index + 1);
+      if (line.length > this.max) throw new Error('RPC record too large');
+      if (line.trim()) this.onValue(JSON.parse(line));
+    }
+    if (this.buffer.length > this.max) throw new Error('RPC record too large');
+  }
+}
 export const testKey = 'k'.repeat(43);
 export const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 export async function until(fn, timeout = 5000) {
