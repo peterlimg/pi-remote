@@ -56,6 +56,12 @@ const parser = new JsonLines(command => {
   if (command.message?.startsWith('/review') && command.type !== 'prompt') {
     out({ id: command.id, type: 'response', success: false, error: 'Extension commands require prompt' }); return;
   }
+  if (command.type === 'compact') {
+    out({ type: 'compaction_start', reason: 'manual' });
+    out({ type: 'compaction_end', reason: 'manual' });
+    out({ id: command.id, type: 'response', success: false, error: 'Nothing to compact (session too small)' });
+    return;
+  }
   if (!['get_state', 'get_commands', 'get_session_stats', 'get_available_models', 'set_model', 'set_thinking_level', 'prompt', 'steer', 'follow_up', 'clear_queue', 'abort'].includes(command.type)) {
     out({ id: command.id, type: 'response', success: false, error: 'Unknown fake command' }); return;
   }
@@ -178,7 +184,7 @@ const parser = new JsonLines(command => {
       out({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'Private reasoning must not appear.' } });
       return;
     }
-    if (['provider error', 'partial provider error'].includes(command.message)) {
+    if (['provider error', 'partial provider error'].includes(command.message) || command.message.startsWith('[Pi Remote session events]\n')) {
       const timestamp = Date.now();
       out({ type: 'message_end', message: { role: 'user', timestamp, content: command.message } });
       out({ type: 'message_end', message: { role: 'assistant', timestamp: timestamp + 1,

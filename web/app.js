@@ -2160,10 +2160,11 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
     // Internal notices and extension prompts belong in quiet activity rows, not chat bubbles.
     if (state.assistant && message.role === 'user' && userMessageText(message).startsWith('[Pi Remote session events]\n')) {
       activity = undefined;
-      group = { node: el('div', undefined, 'thread-group'), rows: el('div'), count: 0, at: message.timestamp };
+      group = { node: el('div', undefined, 'thread-group'), rows: el('div'), count: 0, updates: 0, at: message.timestamp };
       groups.push(group); fragment.append(group.node);
       try {
         for (const event of JSON.parse(userMessageText(message).split('\n')[1])) {
+          group.updates++;
           const thread = threads.get(event.sessionId) || { updates: [] };
           thread.updates.push(event); thread.group = group; threads.set(event.sessionId, thread);
         }
@@ -2231,7 +2232,10 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
       if (message.role !== 'user') appendThreadImages(article, message);
       if (message.role === 'assistant') appendThreadVideos(article, message, undefined, keepVideos);
       if (message.role === 'assistant' && message.text && !state.assistant) article.append(copyButton(message.text, 'Copy message', 'copy-message'));
-      if (failed) {
+      if (failed && group) {
+        const count = group.updates;
+        article.append(el('p', (count ? `${count} session update${count === 1 ? '' : 's'}. ` : '') + 'Summary unavailable.', 'hint'));
+      } else if (failed) {
         const error = el('p', 'Reply failed. Try again.', 'message-error');
         error.setAttribute('role', 'alert'); article.append(error);
       }

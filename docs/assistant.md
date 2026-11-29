@@ -8,7 +8,7 @@ The host watches every independent session: not workers, helper runs or Miso its
 
 Before starting Miso, and again after awaited startup, plain host code checks that pending events still match the source session's current state. It skips viewed conversations, answered questions, superseded replies, disconnected sources and duplicate notifications. An empty batch never reaches Pi. No model is used to decide whether there is something to summarize.
 
-A qualifying batch carries bounded snapshots of at most 20 changed sessions, including the question/options or last reply. Miso summarizes those directly instead of calling overview to rediscover them; it can still use read if it needs more context. Direct user questions to Miso are unaffected.
+A qualifying batch carries bounded snapshots of at most 20 changed sessions, including the question/options or last reply. Miso summarizes those directly instead of calling overview to rediscover them; it can still use read if it needs more context. If the summary fails, the phone shows the session updates without asking you to retry the check-in. Direct user questions to Miso are unaffected.
 
 Miso has one tool, `sessions`:
 
@@ -54,7 +54,7 @@ The ledger retains up to 200 drafts and receipts without reusing IDs, with at mo
 
 Every check-in carries its own session snapshots, so Miso needs only a short tail of its own history. Without that, each check-in resends Miso's whole conversation. After a long gap the provider cache has expired, and that resend is paid at full price. Keeping the cache warm would cost more than these misses: GPT-6.1 Sol caches for at most 30 minutes, and check-ins are often hours apart.
 
-When a Miso turn settles, the host reads Miso's context size. Above 30k tokens it sends Pi's `compact` command with instructions to keep the user's standing instructions, unresolved requests and draft IDs, and to drop status narration. Miso starts with `--approve` so that Pi reads the host-written `.pi/settings.json` in its private folder (`compaction.keepRecentTokens: 4000`). Extensions, skills, prompt templates and context files remain disabled. Check-ins wait while compaction runs. Compaction prompts are not cached, so each one costs about one cold read of the summarized span. A failed compaction is logged, and Miso continues with its full context.
+After a successful Miso reply, the host checks its context size once. Failed replies do not trigger compaction. Above 30k tokens it sends Pi's `compact` command with instructions to keep the user's standing instructions, unresolved requests and draft IDs, and to drop status narration. Miso starts with `--approve` so that Pi reads the host-written `.pi/settings.json` in its private folder (`compaction.keepRecentTokens: 4000`). Extensions, skills, prompt templates and context files remain disabled. Check-ins wait while compaction runs. Compaction prompts are not cached, so each one costs about one cold read of the summarized span. A failed compaction is logged, and Miso continues with its full context.
 
 ## Delivery and restart
 

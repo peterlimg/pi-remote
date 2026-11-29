@@ -79,12 +79,12 @@ export class RpcWorker extends EventEmitter {
     this.pending.clear();
     this.emit('fault', error);
   }
-  request(type, data = {}, { background = false } = {}) {
+  request(type, data = {}, { background = false, timeout = background ? 0 : 30000 } = {}) {
     if (this.closed) return Promise.reject(new Error('Pi worker is closed'));
     if (this.failure) return Promise.reject(this.failure);
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = background ? undefined : setTimeout(() => { this.pending.delete(id); reject(new Error('Pi response timed out; delivery may have occurred')); }, 30000);
+      const timer = timeout ? setTimeout(() => { this.pending.delete(id); reject(new Error('Pi response timed out; delivery may have occurred')); }, timeout) : undefined;
       this.pending.set(id, { timer, resolve, reject: background ? error => this.emit('fault', error) : reject });
       this.process.stdin.write(JSON.stringify({ ...data, id, type }) + '\n', error => {
         if (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
@@ -147,7 +147,7 @@ export class RpcWorker extends EventEmitter {
       return { thinkingLevel: state.thinkingLevel };
     }
     if (command.type === 'compact') {
-      await this.request('compact', { customInstructions: command.customInstructions }, { background: true });
+      await this.request('compact', { customInstructions: command.customInstructions }, { background: !command.automatic, timeout: 0 });
       return { accepted: true };
     }
     if (command.type === 'abort') {

@@ -148,7 +148,13 @@ export class Assistant {
     if (id === this.record.id) {
       const status = this.service.live.get(id)?.state.status, settled = this.misoStatus === 'working' && status === 'idle';
       this.misoStatus = status;
-      if (settled) void this.compactIfLarge();
+      if (settled) {
+        const reply = this.service.live.get(id).state.messages?.at(-1);
+        if (reply?.role === 'assistant' && ['stop', 'length'].includes(reply.stopReason) && reply.id !== this.checkedReply) {
+          this.checkedReply = reply.id;
+          void this.compactIfLarge();
+        }
+      }
       this.schedule(); return;
     }
     const item = this.service.live.get(id);
@@ -173,7 +179,7 @@ export class Assistant {
     try {
       const { contextUsage } = await this.service.getUsage(this.id);
       if (!(contextUsage?.tokens > COMPACT_AT) || !idle(this.service.live.get(this.id))) return;
-      await this.service.dispatch(this.id, randomUUID(), { type: 'compact', customInstructions: COMPACT_NOTE });
+      await this.service.dispatch(this.id, randomUUID(), { type: 'compact', customInstructions: COMPACT_NOTE, automatic: true });
     } catch (error) { console.error('Miso compaction failed:', error.message); }
     finally { this.compacting = false; this.schedule(); }
   }
