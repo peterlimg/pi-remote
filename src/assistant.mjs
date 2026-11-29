@@ -4,7 +4,6 @@ import { homedir } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { secret, equalSecret } from './config.mjs';
-import { readSession } from './catalog.mjs';
 import { sessionKey, canonical } from './locks.mjs';
 import { taskText } from '../web/protocol.js';
 import { requestKey } from './commands.mjs';
@@ -118,7 +117,7 @@ export class Assistant {
       const path = canonical(file);
       this.record = { version: 1, id: sessionKey(path), file: path, cwd: real, token: secret(), events: [], drafts: [], observed: {} };
       this.save();
-      this.service.catalog.set(this.record.id, readSession(path));
+      this.service.registerSaved(path);
     }
     await this.service.startWorker(this.record.id);
     return { sessionId: this.record.id };

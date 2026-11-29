@@ -3,7 +3,6 @@ import { join, dirname, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { secret, equalSecret } from './config.mjs';
-import { readSession } from './catalog.mjs';
 import { sessionKey, sessionCapability } from './locks.mjs';
 import { planWorkspace, createWorkspace, reviewWorkspace, integrateWorkspace, inspectWorkspace, resolveIntegration } from './task-workspaces.mjs';
 import { encodeTaskInput, parseTaskInput } from './task-input.mjs';
@@ -247,7 +246,7 @@ export class Coordinators {
         lines[0] = JSON.stringify({ ...header, cwd: task.cwd }); writeFileSync(task.file, lines.join('\n'), { mode: 0o600 });
         task.workspace.status = 'ready'; this.changed(ownerId);
       }
-      this.service.catalog.set(task.sessionId, readSession(task.file));
+      this.service.registerSaved(task.file);
       await this.service.startWorker(task.sessionId);
       await this.deliver(task, new Set());
     } catch (error) {

@@ -195,6 +195,11 @@ export class SessionService extends EventEmitter {
     }
     return [...projects.values()];
   }
+  registerSaved(file) {
+    if (!isInside(file, this.roots)) throw new Error('Session is outside configured roots');
+    const saved = readSession(file);
+    this.catalog.set(saved.id, saved);
+  }
   read(id) {
     const item = this.live.get(id);
     if (item) return this.coordination.decorate(item.read(() => {
