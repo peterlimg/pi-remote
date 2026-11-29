@@ -862,6 +862,10 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 .attachment > button:not(.video-open) { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 10px solid transparent; border-radius: 50%; background: #171717; background-clip: padding-box; color: #fff; }
 .video-attachment > button:not(.video-open) { top: -6px; right: -6px; }
 #quote-selection { align-self: flex-start; border-radius: 22px; background: var(--glass-fill); color: var(--text); font-size: 14px; }
+#quote-preview { display: flex; align-items: center; gap: 8px; padding-inline-start: 14px; border-radius: 22px; background: var(--glass-fill); color: var(--text); font-size: 15px; }
+#quote-preview > svg { flex-shrink: 0; }
+#quote-excerpt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#remove-quote { display: grid; place-items: center; flex: 0 0 44px; padding: 0; border-radius: 50%; color: inherit; }
 .composer textarea { display: block; width: 100%; border: 0; border-radius: 0; background: transparent; resize: none; font-size: 17px; line-height: 1.5; max-height: min(216px, calc(var(--viewport-height, 100dvh) * .3)); min-height: 44px; padding: 8px 10px; overflow-y: auto; overscroll-behavior: contain; }
 .composer:has(.settings-picker:not([hidden])) textarea { max-height: 44px; }
 .composer textarea:focus { outline: 0; }

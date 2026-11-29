@@ -173,7 +173,7 @@ fitViewport();
 const versions = new Map();
 let seen = JSON.parse(localStorage.getItem('pi-remote-seen') || '{}');
 const sessionIcons = new Map(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]'));
-const cache = new Map(), drafts = new Map(), imageDrafts = new Map(), pending = new Map();
+const cache = new Map(), drafts = new Map(), quoteDrafts = new Map(), imageDrafts = new Map(), pending = new Map();
 const modelLists = new Map(), newSessionProfiles = new Map();
 const threadImages = new Map(), threadVideos = new Map(), usageSummaries = new Map();
 const usageDetails = new Map(), usageLoading = new Set(), usageTotals = new Map(), usageTurns = new Map();
@@ -671,7 +671,7 @@ function logout() {
   projectList = undefined; renderProjects();
   $('session-icon-picker').close();
   resetScrollback();
-  drafts.clear(); cache.clear(); commandCatalog.clear(); modelLists.clear(); newSessionProfiles.clear(); usageSummaries.clear(); usageDetails.clear(); usageTotals.clear(); usageTurns.clear(); selected = undefined; selectedSummary = undefined; sessions = [];
+  drafts.clear(); quoteDrafts.clear(); cache.clear(); commandCatalog.clear(); modelLists.clear(); newSessionProfiles.clear(); usageSummaries.clear(); usageDetails.clear(); usageTotals.clear(); usageTurns.clear(); selected = undefined; selectedSummary = undefined; sessions = [];
   clearTimeout(searchTimer); $('search').value = ''; $('search-bar').classList.remove('open'); listLimit = 20; searchQuery = ''; listMatched = 0; listLoading = true; listError = '';
   listSection = 'overview'; listGroups = undefined; listLoaded = 0; overviewLimit = 20; recentAvailability = 'online';
   $('recent-filter-menu').hidePopover(); $('recent-online').checked = true; $('recent-offline').checked = false;
@@ -2741,7 +2741,10 @@ function updateControls() {
   $('session-pin').textContent = summary?.pinned ? 'Unpin session' : 'Pin session';
   const live = !inspectingWorker && connected && state && ['idle', 'working', 'waiting'].includes(state.status);
   const working = state && ['working', 'waiting'].includes(state.status);
-  const hasDraft = !!$('prompt').value.trim() || !!imageDrafts.get(selected)?.length;
+  const quote = quoteDrafts.get(selected) || '';
+  $('quote-preview').hidden = !quote;
+  if ($('quote-excerpt').textContent !== quote) $('quote-excerpt').textContent = quote;
+  const hasDraft = !!quote || !!$('prompt').value.trim() || !!imageDrafts.get(selected)?.length;
   const outgoing = sending.get(selected), imageCount = outgoing?.attachments.length || 0;
   $('composer-send-status').hidden = !outgoing;
   const noun = outgoing?.attachments.some(item => item.video) ? 'attachment' : 'image';
@@ -4153,11 +4156,15 @@ function insertQuote() {
   if (!quote || quote.session !== selected || input.disabled || $('composer').hidden || quoteButton.hidden) return;
   displayedQuote = undefined; quoteButton.hidden = true;
   window.getSelection().removeAllRanges();
-  input.value = quote.text.replace(/^/gm, '> ') + '\n\n' + input.value;
+  quoteDrafts.set(selected, quote.text);
   input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  updateControls();
 }
+$('remove-quote').addEventListener('click', () => {
+  quoteDrafts.delete(selected);
+  $('prompt').focus();
+  updateControls();
+});
 quoteButton.addEventListener('touchstart', event => {
   quoteTouch = event.touches.length === 1 && { session: selected, touch: event.touches[0] };
   if (quoteTouch) event.preventDefault();
@@ -4368,20 +4375,25 @@ $('composer').addEventListener('submit', event => {
   event.preventDefault();
   sendMessage();
 });
-function takeDraft(text) {
-  const id = selected, outgoing = { key: crypto.randomUUID(), sessionId: id, text, attachments: imageDrafts.get(id) || [],
+function quotedReply(quote, reply) {
+  return quote ? quote.replace(/^/gm, '> ') + (reply ? '\n\n' + reply : '') : reply;
+}
+function takeDraft(reply) {
+  const id = selected, outgoing = { key: crypto.randomUUID(), sessionId: id, reply, quote: quoteDrafts.get(id),
+    get text() { return quotedReply(this.quote, this.reply); }, attachments: imageDrafts.get(id) || [],
     knownIds: new Set((cache.get(id)?.messages || []).map(message => message.id)), accepted: false };
-  drafts.set(id, ''); imageDrafts.delete(id);
+  drafts.set(id, ''); quoteDrafts.delete(id); imageDrafts.delete(id);
   $('prompt').value = ''; resizePrompt(); renderImages(); notice('');
   return outgoing;
 }
 function restoreVoiceDraft(outgoing) {
   if (!outgoing || outgoing.sessionId !== selected || outgoing.localStatus === 'Transcribing…') return;
-  if ($('prompt').value || imageDrafts.get(selected)?.length || voice?.active || sending.has(selected)) {
+  if ($('prompt').value || quoteDrafts.has(selected) || imageDrafts.get(selected)?.length || voice?.active || sending.has(selected)) {
     notice('Finish your current draft before editing this one.'); return;
   }
   submissions.delete(outgoing.key);
-  drafts.set(selected, outgoing.text); $('prompt').value = outgoing.text;
+  if (outgoing.quote) quoteDrafts.set(selected, outgoing.quote);
+  drafts.set(selected, outgoing.reply); $('prompt').value = outgoing.reply;
   imageDrafts.set(selected, outgoing.attachments); resizePrompt(); renderImages(); renderConversation(cache.get(selected));
 }
 function queueVoiceMessage(text) {
@@ -4391,24 +4403,24 @@ function queueVoiceMessage(text) {
   renderConversation(cache.get(id)); $('transcript').scrollTop = $('transcript').scrollHeight;
   return {
     update(value) {
-      if (outgoing.text === value) return;
-      outgoing.text = value;
+      if (outgoing.reply === value) return;
+      outgoing.reply = value;
       const body = $('transcript').querySelector(`[data-message-id="${key}"] .message-text`);
-      if (body) { const bottom = atThreadBottom(); body.textContent = value; if (bottom) $('transcript').scrollTop = $('transcript').scrollHeight; }
+      if (body) { const bottom = atThreadBottom(); body.textContent = outgoing.text; if (bottom) $('transcript').scrollTop = $('transcript').scrollHeight; }
     },
     keep(value, restore = false) {
-      outgoing.text = value; outgoing.localStatus = 'Not sent';
-      if (!value && !outgoing.attachments.length) submissions.delete(key);
-      else if (restore && selected === id && !$('prompt').value && !imageDrafts.get(id)?.length) { restoreVoiceDraft(outgoing); return; }
+      outgoing.reply = value; outgoing.localStatus = 'Not sent';
+      if (!outgoing.text && !outgoing.attachments.length) submissions.delete(key);
+      else if (restore && selected === id && !$('prompt').value && !quoteDrafts.has(id) && !imageDrafts.get(id)?.length) { restoreVoiceDraft(outgoing); return; }
       if (selected === id) renderConversation(cache.get(id));
     },
     submit() {
       const state = cache.get(id);
       if (selected !== id || !connected || !['idle', 'working', 'waiting'].includes(state?.status) || sending.has(id)) {
-        this.keep(outgoing.text); return;
+        this.keep(outgoing.reply); return;
       }
       const issue = submissionIssue(outgoing.text, outgoing.attachments);
-      if (issue) { this.keep(outgoing.text); notice(issue); return; }
+      if (issue) { this.keep(outgoing.reply); notice(issue); return; }
       outgoing.localStatus = undefined;
       outgoing.knownIds = new Set((cache.get(id)?.messages || []).map(message => message.id));
       void deliver(outgoing, true);
@@ -4423,9 +4435,9 @@ function submissionIssue(text, attachments) {
 function sendMessage() {
   if (voice?.send()) return;
   const id = selected, text = $('prompt').value, attachments = imageDrafts.get(id) || [];
-  if ((!text.trim() && !attachments.length) || !id || cache.get(id)?.coordination?.role === 'worker' || $('send').disabled || sending.has(id)) return;
+  if ((!text.trim() && !quoteDrafts.has(id) && !attachments.length) || !id || cache.get(id)?.coordination?.role === 'worker' || $('send').disabled || sending.has(id)) return;
   voice?.freeze();
-  const issue = submissionIssue(text, attachments);
+  const issue = submissionIssue(quotedReply(quoteDrafts.get(id), text), attachments);
   if (issue) { notice(issue); return; }
   if (historyWindow) showLatest();
   return deliver(takeDraft(text));
@@ -4470,7 +4482,9 @@ async function deliver(outgoing, dictated = false) {
     }
     submissions.delete(outgoing.key);
     const nextText = selected === id ? $('prompt').value : drafts.get(id) || '';
-    drafts.set(id, [text, nextText].filter(Boolean).join('\n\n'));
+    const restoreQuote = outgoing.quote && !quoteDrafts.has(id);
+    if (restoreQuote) quoteDrafts.set(id, outgoing.quote);
+    drafts.set(id, [restoreQuote ? outgoing.reply : text, nextText].filter(Boolean).join('\n\n'));
     imageDrafts.set(id, attachments); restored = true;
     if (selected === id) { $('prompt').value = drafts.get(id); resizePrompt(); renderImages(); }
     notice(e.message);
