@@ -21,3 +21,16 @@ Web-only changes need no app rebuild. For native changes, rebuild `ios/PiRemote/
 ## Operational commands
 
 Reuse existing project scripts and commands. Do not create temporary wrappers just to bundle execution and verification. For host restarts, use `scripts/restart-and-resume.mjs`, detach it when needed to survive the restart, and check status separately. Write a new script only for a genuine missing capability.
+
+## Architecture boundaries
+
+Keep module dependencies one-way from leaves up to composition: `src/shared.mjs` and `web/protocol.js` -> `src/catalog.mjs` and `src/history-worker.mjs` -> `src/rpc.mjs` and `src/live-session.mjs` -> `src/service.mjs` -> plugins (`src/coordinator.mjs`, `src/assistant.mjs`) -> `src/client-channel.mjs` -> `src/host.mjs`.
+
+- `src/service.mjs` owns session registry, lifecycle, and the command journal only. Never import `coordinator.mjs`, `assistant.mjs`, or feature controllers into `service.mjs`, and never mutate undeclared properties onto `service` after construction. Wire plugins with `service.use(...)` and inject collaborators in `src/host.mjs`.
+- Keep leaf layers free of feature policy. `web/protocol.js`, `src/history-worker.mjs`, and `src/rpc.mjs` must not embed Coordinator or Assistant rules, recovery forensics, or hardcoded feature environment variable names.
+- Keep the standalone relay runtime isolated. `src/relay-server.mjs` must not import `src/client-channel.mjs`, media, voice, or E2E modules.
+- Keep `src/http.mjs` limited to shipped phone-app assets. Register prototype or study pages in `test/prototype-assets.mjs` and pass them via `startHost({ extraAssets })` in test/dev servers only.
+- Avoid process-global mutable state and test-only exports in `src/`. Scope caches and pools (`SessionCatalog`, `VoicePool`) to host or service instances, pass test doubles through constructor or function options, and keep test helpers in `test/`.
+- Keep Pi extensions single-role (`extension/session-coordinator.mjs`, `extension/worker.mjs`, `extension/assistant.mjs`) and inject their paths from `src/host.mjs` rather than hardcoding `../extension/` inside feature modules.
+- Put shared backend primitives (atomic writes, path containment, session ID checks, `publicError`, wire prefixes) in `src/shared.mjs` rather than duplicating them across modules.
+- Extract independent browser UI subsystems into `web/*.js` modules registered in `src/http.mjs` instead of adding new globals to `web/app.js`.
