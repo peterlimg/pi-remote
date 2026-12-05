@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, expect } from '@playwright/test';
-import { socket, until } from '../../../test/helpers.mjs';
+import { socket, until } from './helpers.mjs';
 
-const root = fileURLToPath(new URL('../../../', import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url));
 const url = 'http://127.0.0.1:8799';
 const token = 'browser-test-token-only-123456789012345';
 process.chdir(root);
@@ -37,7 +37,7 @@ async function doctor(pid) {
 if (process.argv[2] === 'doctor') {
   console.log(JSON.stringify(await doctor(Number(process.argv[3])), null, 2));
 } else {
-  assert.equal(process.argv.length, 2, 'Usage: verify.mjs [doctor PID]');
+  assert.equal(process.argv.length, 2, 'Usage: verify-mobile.mjs [doctor PID]');
   // The existing fixture uses a fixed port. Refuse sharing rather than double-driving it.
   const probe = createServer();
   await new Promise((resolve, reject) => { probe.once('error', reject); probe.listen(8799, '127.0.0.1', resolve); });

@@ -162,13 +162,14 @@ Deep-dive docs for individual subsystems live in `docs/` and `ios/`:
 
 | Guide | Topic |
 | --- | --- |
-| [docs/assistant.md](docs/assistant.md) | Miso check-ins, approved message drafts, context compaction, and Web Push |
+| [docs/assistant.md](docs/assistant.md) | Miso check-ins, approved drafts, notifications and delivery limits |
 | [docs/coordinator.md](docs/coordinator.md) | Background workers, Git worktrees, permissions, and restart recovery |
-| [docs/voice-dictation.md](docs/voice-dictation.md) | Direct phone-to-OpenAI WebRTC dictation architecture and timing |
+| [docs/voice-dictation.md](docs/voice-dictation.md) | Dictation, microphone privacy and live verification |
+| [docs/generated-videos.md](docs/generated-videos.md) | Stage a video attachment for the phone |
 | [docs/phone-login.md](docs/phone-login.md) | 6-digit SPEKE pairing protocol, Safari-to-PWA handoff, and reconnect behavior |
-| [docs/session-lifecycle.md](docs/session-lifecycle.md) | Host-managed worker state machine and restart-safety contract |
+| [docs/session-lifecycle.md](docs/session-lifecycle.md) | Terminal handoff, worker-only updates and safe host restarts |
 | [ios/PiRemote/README.md](ios/PiRemote/README.md) | Native iPhone `WKWebView` client, Xcode setup, and haptic checks |
-| [DESIGN.md](DESIGN.md) | Interface typography, themes, floating glass controls, and layout rules |
+| [DESIGN.md](DESIGN.md) | Design decisions for the conversation and Workers sheet |
 
 ### Development checks
 

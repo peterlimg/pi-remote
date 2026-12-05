@@ -1,0 +1,97 @@
+baseline path	bytes	role	blob
+.agents/skills/verify-coordinator-formal	46	alias	6e49b1da75377828dd8905824ac1488560ef6e2c
+.agents/skills/verify-pi-remote	37	alias	13c271bf91ab609a2475d309b4585b50a986def4
+.agents/skills/verify-pi-remote-coordinator	49	alias	79870afce6c6804e2af21e4f58b3fea29a71583b
+.cursor/skills/verify-coordinator-formal/SKILL.md	8325	skill or feature map	abf11ae5c21bb14e8c2e88c2a80d884c16e9458f
+.cursor/skills/verify-pi-remote-coordinator/SKILL.md	11128	skill or feature map	a0070df4fe61a67a6785c638390399b6bbae7ca7
+.cursor/skills/verify-pi-remote-coordinator/features/README.md	2192	skill or feature map	9dfb5c56763122fe8327df23f435a0ab9577382b
+.cursor/skills/verify-pi-remote-coordinator/features/assignment.md	6079	skill or feature map	6fcb11d9d3c6a3e5fc37340151943c64c57625a4
+.cursor/skills/verify-pi-remote-coordinator/features/coding.md	2745	skill or feature map	3d78a83e126a788354ed4b98970553d1cf0d2c9b
+.cursor/skills/verify-pi-remote-coordinator/features/messages.md	3626	skill or feature map	217ec55187a7770c14482c8cbde262225c466984
+.cursor/skills/verify-pi-remote-coordinator/features/recovery.md	5978	skill or feature map	1289be4e89bfe5895bc04413e15b58c638208718
+.cursor/skills/verify-pi-remote/SKILL.md	9756	skill or feature map	61d83385bfd83f0851cb661039a708c1e3a71dec
+.cursor/skills/verify-pi-remote/features/README.md	3247	skill or feature map	14b51ff3863641b1ff09a94c244c0c39382386ae
+.cursor/skills/verify-pi-remote/features/access.md	6245	skill or feature map	c6fa59ea55b7d3d33ce6046581a5d698e7222ee2
+.cursor/skills/verify-pi-remote/features/commands.md	7383	skill or feature map	794a7fb3b1911d6c11f04996e6c41d2360391e1e
+.cursor/skills/verify-pi-remote/features/conversation.md	13171	skill or feature map	9fd6d7ba7191ca51a5b3e9deadb5ddebc8d9345a
+.cursor/skills/verify-pi-remote/features/messages.md	10929	skill or feature map	98f799c878e50f94329ebee191f255fb3a85f5c8
+.cursor/skills/verify-pi-remote/features/sessions.md	14413	skill or feature map	52afb2abb23a409cd3df393765fe7dab8ad98d88
+.cursor/skills/verify-pi-remote/verify.mjs	7288	executable	c465791e24cef289e2d941b78549f8de845a488f
+.impeccable/surfaces/web-coordinator-prototype-html.md	4996	reference or spec	a59232efa6eccfed9501239d69eaaa82c2b1b50e
+.impeccable/surfaces/web-index-html.md	4772	reference or spec	364d790e56d50d2ebccd79ca2e3d4e269623cf1a
+AGENTS.md	4428	always injected	73bc4aea7aa4219a8f66276589169fbc4b923ce1
+DESIGN.md	6897	reference or spec	91d5ab921f0be9efe8998a00c12c9a834efe35dc
+PRODUCT.md	1243	reference or spec	b3e52f59b9ca5027a381b8cd6751e0f38d9b47c0
+README.md	15403	reference or spec	e335cfae0b61af53358fa8369b48d816a90b03d1
+docs/activity-debugging.md	2758	reference or spec	fd635b16005dbe35ad32eb59c8dda981f7359c88
+docs/assets/chat.png	162599	asset or license	76800e7d77cc74c4c7eae88d03be3d463013de0e
+docs/assets/miso.png	154103	asset or license	a6ed94ee138943b4d188b1cfea5c46844bfa7925
+docs/assets/workers.png	128537	asset or license	77f8fd0a881b18a697998326ff9c663946616fe8
+docs/assistant.md	13388	reference or spec	cd4ddddaf00fa3b9a38f22d11904f0d24378df8f
+docs/blog/building-pi-remote.md	5459	reference or spec	f410e802bd3c9097260112d116a6c62e58277ae0
+docs/blog/building-pi-remote/approval-guard.jpg	63019	asset or license	26e80329bad3ed2f71d6b1d41602472113cf8355
+docs/blog/building-pi-remote/card.jpg	164316	asset or license	e8f39e08d55f68e5c0267260a6e18f948e877c7d
+docs/blog/building-pi-remote/feedback-loop.jpg	77622	asset or license	4598f3a4b676b7d77c8ab6c54ac7c9de13a0034c
+docs/blog/building-pi-remote/fonts/Geist-OFL.txt	4387	asset or license	61f6f4b7853081236aec6407f2dd3c7170997f84
+docs/blog/building-pi-remote/fonts/Geist.ttf	169056	asset or license	f63f0afc6390323715972b6645115485f37cc9f4
+docs/blog/building-pi-remote/fonts/GeistMono-OFL.txt	4387	asset or license	61f6f4b7853081236aec6407f2dd3c7170997f84
+docs/blog/building-pi-remote/fonts/GeistMono.ttf	171948	asset or license	173867dce0580ea751e4b9c558740d34f20ce549
+docs/blog/building-pi-remote/fonts/SourceSerif4-Italic.woff2	162680	asset or license	3cea4c5ff5b9e9fbf269380e1504fd1ab2345f8f
+docs/blog/building-pi-remote/fonts/SourceSerif4-OFL.txt	4400	asset or license	318074ec9d43c936a56ee1dae92999f4df073ce8
+docs/blog/building-pi-remote/fonts/SourceSerif4.woff2	190340	asset or license	0f1aa031baf036cfc13d7ad159f3f47441900ee0
+docs/blog/building-pi-remote/reference-vs-ours.jpg	35073	asset or license	e875bd59a83527f2c6a738c791bfc0ee0fcf6ed9
+docs/blog/building-pi-remote/style.css	3634	asset or license	b58d5179680e1c97177acd7f8a63dada595598a8
+docs/coordinator.md	15349	reference or spec	cdccd7a2dbe9a8d9eaa7a7e64ef5dd6c3d5ddbdc
+docs/generated-videos.md	3141	reference or spec	01c15065f2d6d1e49a73c3ab86f8fd414b093a50
+docs/phone-login.md	4455	reference or spec	328ffc266c415d44f153afcf30892f028f53ef20
+docs/provider-gaps.md	9479	reference or spec	e8488d3b903ea99d6fcafdb696c75cdb635741ba
+docs/provider-parity.md	8080	reference or spec	2234f55e9c06d25b8aadd55bcabde8f27aa3144b
+docs/red-circle-spec-deployment.md	1833	reference or spec	845a5c283f89d65ad268f52df65fa29761830acd
+docs/reply-retries.md	1568	reference or spec	72a2d694f63ab17b31b8874f3b539bed7c4df52f
+docs/research/amp-sdk-static-analysis.md	18962	research	8b2c3f2f850e06816f439551555b44a36e69e44e
+docs/research/claude-agent-sdk-billing.md	22444	research	028b95aa12d8e3a03f824e2660669071debcfbca
+docs/research/claude-agent-sdk-compaction.md	29569	research	a04ced3b03a1aae8137038554c2682bf8c95afb3
+docs/research/claude-agent-sdk-docs-changes.md	8168	research	cd2a71b050ac6b159359847d47691b2526331aab
+docs/research/claude-agent-sdk-durable-recovery.md	12290	research	46f72ef7acc494d9763fab850f56970317692585
+docs/research/claude-agent-sdk-integration.md	11130	research	4bf15256e9a77b4bc2395df9edcf17f4dcaccf34
+docs/research/claude-agent-sdk.md	12877	research	ad61e61f8599a1481f51383714464e83ee682b8b
+docs/research/coordinator-interaction-design.md	14131	research	f875d4b2b0bedf33a844541d0344257d595bcd4e
+docs/research/coordinator-stack-prototypes.md	4129	research	d0d886a0ddcd10ef98cec70afc6bedec2a201c45
+docs/research/coordinator-visual-directions.md	11842	research	3eedaecb8d0162a616180269dafcc2aadbaf0797
+docs/research/coordinator-visual-references/conductor-surfaces.webp	61746	asset or license	4e346f1afefaaed483a69f7555ff9cad5b9d7f5d
+docs/research/coordinator-visual-references/n8n-directed-paths.webp	38268	asset or license	80dbf7c3d55ef3e04fd47fc4780f674c7e72d76f
+docs/research/coordinator-visual-references/nimbalyst-phone-hierarchy.webp	40954	asset or license	a3b21376ff0c35ff8da1bde45ff9d398d8c0859a
+docs/research/coordinator-visual-references/nimbalyst-session-field.webp	57814	asset or license	47df47a930951c6ab87a746406aa8097ee77bbef
+docs/research/coordinator-visual-references/pane-phone-density.webp	60106	asset or license	6c89ed8b46d43d731a73f5c744c0a0469a7004b5
+docs/research/coordinator-workspace-study.md	2086	research	68942f1246e13dd040f3912feef7fef8050740ae
+docs/research/dictation-finalization.md	5368	research	303833cdae10123637720f9f2df48bdbd6eecd96
+docs/research/dictation-language.md	3420	research	8760b250acd7c6bd2b03f697daa808f3df26cd37
+docs/research/dictation-startup-latency.md	14202	research	d7638f7635b612cac1615bafedd8896c5f9fce5c
+docs/research/dictation-turn-completion.md	6643	research	0f5a567ef25ae08b483346a3e2a87fc4bf14d227
+docs/research/grok-bot-working-motion.md	11243	research	01078e2acf868f47cb4a74df528ba49f49676468
+docs/research/openclaw-voice.md	16508	research	276adbd888ad6d9b90800e2da287a7b373e84de2
+docs/research/phone-direct-dictation.md	7701	research	0d240c9a52f40b43740629a1565edee85bc5f88d
+docs/research/sdk-guide-visual-storytelling.md	4943	research	946345be28b593e2537f27490d2fe546fed77637
+docs/research/session-avatar-design-research.md	7196	research	41be8b88e22958a708ee2d4ddd31c938b6d9f70a
+docs/research/session-icon-art-direction.md	13013	research	23e23e0b72f0f9d23c98df0eb333a2a9ca540af2
+docs/research/session-pull-haptics.md	2637	research	b06a0e68b67858f93180bc3af982b8e9a021d574
+docs/research/subscription-voice-verification.md	10085	research	ff8d981fcbb8402b5185d392f2eaf90eb753baae
+docs/research/super-agent-for-pi-remote.md	8039	research	b90e8bf01a4719f00596eee9b830eb9bfcbbe9b7
+docs/research/voice-composer.md	18471	research	4c65004a72e3a90673b21e435db7951ef168e56e
+docs/research/voice-models.md	19617	research	ce75fc8ed985b0a08a262008c8ecf4517dee4cce
+docs/research/worker-pane-prototypes.md	3941	research	6b6338686863f7485bca953faddd1ab403d319f9
+docs/sdk-blog-deployment.md	1892	reference or spec	0558c8c38c47c6900e722b9ee6278ea5e899f153
+docs/sdk-cloning.md	5228	reference or spec	ab6393be0d0b8e56ac6e01675bd60781fe84aaa9
+docs/sdk-compaction.md	6417	reference or spec	a029bff8775d457747c1a842aec16df3be8a83c0
+docs/sdk-forks.md	5507	reference or spec	3b7354d266228c02cbd4789896fe299f76fc11d2
+docs/sdk-inherited-delegates.md	4460	reference or spec	ef5aee23fbf718f2db9f3d5415f1e1d9e0d509fd
+docs/sdk-package-installation.md	5170	reference or spec	ab7cd614f868ed29850938dd1251cec6fdcef24b
+docs/sdk-tree.md	6284	reference or spec	5506bad14449153c812ced45fa527d5d371b6b27
+docs/sdk-worker-continuation.md	4814	reference or spec	e73c3bcf46cf111dbbab1550af165e44c7ff2ca7
+docs/session-lifecycle.md	11727	reference or spec	ca3fadf33817ff732a4159bfa0e5b3849552a32e
+docs/voice-dictation.md	10967	reference or spec	0f54d2e1e0de39e979a835f91ebdb0637570eb84
+experiments/claude-sdk-provider/EXPERIMENT.md	52542	reference or spec	05531c575c0fe83d75a27734b45cf874d6a6ffc6
+ios/PiRemote/README.md	1970	reference or spec	7d20451511ab8564108f4d82723a5f3d748e08fd
+skills/coordinate-work/SKILL.md	3605	skill or feature map	2613b948fb164fcdf8f7d6a69bbdb0d16d153dc7
+verification/coordinator/FINDINGS.md	13638	reference or spec	d29ada527e63d760a00f87a30b1acc43e80411dd
+web/sdk-guide-font-LICENSE.txt	4402	asset or license	4dfd4fe06651e7993ba12f7c2f031c1af0011bd8

@@ -1,0 +1,47 @@
+{
+  "A": {
+    "model": "gpt-6.2-sol",
+    "roleSequence": [
+      "developer",
+      "developer",
+      "user"
+    ],
+    "tools": [
+      "list",
+      "read",
+      "edit"
+    ],
+    "exactRegisteredSystem": true,
+    "extraSystemText": "[registered]\n\n<cwd>\n<trial-directory>\n</cwd>"
+  },
+  "C": {
+    "model": "gpt-6.2-sol",
+    "roleSequence": [
+      "developer",
+      "developer",
+      "user"
+    ],
+    "tools": [
+      "list",
+      "read",
+      "edit"
+    ],
+    "exactRegisteredSystem": true,
+    "extraSystemText": "[registered]\n\n<cwd>\n<trial-directory>\n</cwd>"
+  },
+  "B": {
+    "model": "gpt-6.2-sol",
+    "roleSequence": [
+      "developer",
+      "developer",
+      "user"
+    ],
+    "tools": [
+      "list",
+      "read",
+      "edit"
+    ],
+    "exactRegisteredSystem": true,
+    "extraSystemText": "[registered]\n\n<cwd>\n<trial-directory>\n</cwd>"
+  }
+}

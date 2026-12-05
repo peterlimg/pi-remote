@@ -25,7 +25,7 @@ let changed;
 try { changed = execFileSync('git', ['diff', coverage.syncCommit, '--name-only', '--', ...coverage.files], { cwd: root, encoding: 'utf8' }).trim(); }
 catch { console.error('Cannot read the source sync commit. Fetch ' + coverage.syncCommit + ' before running verification.'); process.exit(2); }
 if (changed) {
-  console.error('SOURCE REVIEW REQUIRED: covered code differs from the confirmed sync commit. Read the verification skill and reconcile its model before advancing coverage.json.\n' + changed);
+  console.error('SOURCE REVIEW REQUIRED: covered code differs from the confirmed sync commit. Reconcile the changed guards and await boundaries with WorkerFlow, RecoveryFlow and replay.mjs before advancing coverage.json.\n' + changed);
   process.exitCode = 2;
 } else {
   const before = Object.fromEntries(coverage.files.map(file => [file, sha(readFileSync(join(root, file)))]));

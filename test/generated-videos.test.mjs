@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readdirSync, statSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { videoMessage, splitVideoMessage } from '../web/videos.js';
 import { readSession } from '../src/catalog.mjs';
@@ -28,11 +30,20 @@ test('generated video markers are explicit, role-specific and bounded', () => {
 
 test('generated videos use encrypted authenticated reads with conversation and file boundaries', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'pi-generated-video-'));
-  const root = join(dir, 'videos', randomUUID()); mkdirSync(root, { recursive: true });
-  const video = join(root, 'edited.webm'), hidden = join(root, 'unshared.webm'), link = join(root, 'linked.webm');
-  const bytes = readFileSync(new URL('./fixtures/video.webm', import.meta.url));
-  writeFileSync(video, bytes); writeFileSync(hidden, bytes);
+  const fixture = fileURLToPath(new URL('./fixtures/video.webm', import.meta.url));
+  const script = fileURLToPath(new URL('../scripts/attach-videos.mjs', import.meta.url));
+  const options = { env: { ...process.env, PI_REMOTE_HOME: dir }, encoding: 'utf8' };
+  const block = execFileSync(process.execPath, [script, fixture], options).trimEnd();
+  const { paths: [video] } = splitVideoMessage(block, 'assistant');
+  const root = dirname(video), hidden = join(root, 'unshared.webm'), link = join(root, 'linked.webm');
+  assert.equal(dirname(root), join(dir, 'videos'));
+  const bytes = readFileSync(fixture);
+  writeFileSync(hidden, bytes);
   const outside = join(dir, 'private.webm'); writeFileSync(outside, bytes); symlinkSync(outside, link);
+  const rejected = spawnSync(process.execPath, [script, fixture, link], options);
+  assert.notEqual(rejected.status, 0); assert.equal(rejected.stdout, '');
+  assert.deepEqual(readdirSync(join(dir, 'videos')), [basename(root)]);
+  assert.equal(statSync(root).mode & 0o777, 0o700); assert.equal(statSync(video).mode & 0o777, 0o600);
   const file = join(dir, 'session.jsonl');
   writeFileSync(file, [
     { type: 'session', id: randomUUID(), cwd: dir },
