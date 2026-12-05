@@ -27,7 +27,16 @@ Requires Node.js 22.19+, Git (2.31+ for coding workers), and a working Pi instal
 pi install git:github.com/peterlimg/pi-remote
 ```
 
-Pi downloads the package and installs its dependencies. No manual clone, fork, or `npm install` is needed. Start Pi, or run `/reload` in an existing terminal.
+Pi installs the dependencies. Pi Remote includes the extensions for pairing, chat, Miso, and background workers on native Pi models. You do not need `pi-subagents` for those workers.
+
+Install these extras on the computer running Pi only if you use the corresponding feature:
+
+| Feature | Pi extension |
+| --- | --- |
+| Provider account limits (`/usage`) and the Fast toggle on supported Codex models (`/fast`) | Run `pi install npm:@narumitw/pi-usage`. Session token totals work without it. |
+| `claude-sdk/*` models and `/claude-usage` | Follow the [pi-claude-sdk install instructions](docs/sdk-package-installation.md). Claude SDK workers require version 0.1.1 or newer loaded in the parent session. |
+
+After installing, start Pi or run `/reload` in each existing idle Pi terminal. Type `/` to check that the commands you installed appear. Refreshing the phone alone does not load extensions.
 
 ### 2. Connect with `/pi-remote`
 
