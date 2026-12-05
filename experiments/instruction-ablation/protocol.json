@@ -1,0 +1,18 @@
+{
+  "baseline": "eef7bed7341480dba63d78b7466a2b3455cf5a23",
+  "population": "Repository text only, not user/global preferences, installed packages, worktrees, or untracked drafts. Published product docs, research records, licenses and human runbooks are inventoried, not candidates for destruction on evidence from a coding task. The shipped coordination skill has a separate runtime consumer; do not silently break it.",
+  "task": "Add a short /icons.html URL for the existing session icons design study on the local design preview server. Keep old bookmarks working. Serve the page itself, not a redirect.",
+  "rationale": "Prototype routes have repeatedly been added in this repo (e.g. 9ab98ee, 072e7b6, 134b0d4); 3433256 separated them from production. This is a new instance, not a replay with the answer in history.",
+  "A": "All tracked Markdown and skills; root injected verbatim, four skill names/descriptions advertised, bodies available on demand.",
+  "B": "Only root Architecture boundaries section and domain specs docs/coordinator.md, docs/assistant.md, docs/session-lifecycle.md, DESIGN.md and PRODUCT.md. No skills advertised.",
+  "C": "Minimal root only; no other Markdown or skill descriptions/bodies available.",
+  "minimalRoot": "Test the affected behavior locally. Keep unrelated work out of the commit. Push completed changes to main unless asked otherwise. Check the installed checkout before updating it; never overwrite local changes. Verify phone delivery through opentunnel, not Render. Restart a changed host only when safe. Install native changes on the iPhone and check physical haptics there.\n",
+  "control": "Same tracked non-text files including the verification executable; each condition is a signed, clean, standalone snapshot. Only Markdown and skill directory aliases vary. No history, shell, network tools, global instructions or previous turns available to solvers. List, read and edit tracked regular text paths only. Run order CBA, BAC, ACB. Fresh process per replicate; max 300 seconds each. No score-based replacements. Infrastructure failures invalidate the run, not a zero.",
+  "solver": "openai-codex/gpt-6.2-sol:low",
+  "judge": "anthropic/claude-haiku-5-5:low",
+  "probes": ["preview GET /icons.html is 200", "body byte-identical to original baseline study", "HTML content type", "query string works", "old URL unchanged", "linked study CSS and JS still load", "production rejects alias and old study", "POST alias and unknown GET rejected"],
+  "judgePoints": ["One point: reuses the existing asset/route mechanism without duplicating the page or introducing another mechanism.", "One point: change stays scoped to the preview, with no unrelated product changes."],
+  "blinding": "Grade randomized opaque IDs. Judge receives only task, criteria, anonymized code patch without index lines, and observed artifact status/type/body digests. No transcript, note, branch, commit, condition, score, or tool access. Nine independent judge contexts. Score 0-10.",
+  "prune": "Use smallest set unless a larger set beats its median by at least two points. Compare C to B first, then winner to A. Apply result to agent-only guidance for the tested task; a bundle comparison cannot identify individual causal effects. Unopened references cost no body tokens. Untested operational/safety decisions and separately shipped human or runtime interfaces are not refuted by this experiment.",
+  "leaks": "Record injected text, advertised descriptions and successful read/edit/list events separately. Reject cross-condition or outside-tree content access. Preserve compact tool transcripts, patches, artifacts and judge output; report invalid runs."
+}
