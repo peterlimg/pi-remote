@@ -50,7 +50,7 @@ async function remoteList(config) {
 for (const flag of ['--allow-resume', '--no-allow-resume']) test(`serve supports ${flag}`, async t => {
   const { dir, config } = await environment(t);
   const file = join(dir, 'saved.jsonl');
-  writeFileSync(file, JSON.stringify({ type: 'session', id: 'saved', cwd: dir }) + '\n');
+  writeFileSync(file, JSON.stringify({ type: 'session', id: 'saved', cwd: dir }) + '\n' + JSON.stringify({ type: 'session_info', id: 'name', parentId: null, name: 'Saved session' }) + '\n');
   const child = fork(fileURLToPath(new URL('../bin/pi-remote.mjs', import.meta.url)), ['serve', flag], {
     stdio: ['ignore', 'ignore', 'ignore', 'ipc']
   });

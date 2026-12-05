@@ -49,6 +49,10 @@ Saved-session registration now indexes the file by its canonical session ID. Sav
 
 Pin and close requests now publish their membership sets after a successful preferences-file rename. `SessionService.projects` sorts by last prompt and session ID, while conversation lists keep pins first. Neither path writes the task ledger, dispatches worker input or changes a recovery gate. Both coordinator models are unchanged.
 
+## Host and extension split
+
+The host registers the coordinator as a session-service plugin. Phone writes still check ownership inside the journal action; worker exits still notify the coordinator. The worker extension now sends receipts and reports through the shared host RPC helper. The history reader returns branch messages to `analyzeTaskRecovery` rather than interpreting them in the history worker. The coordinator still checks the generation after that read and before acting on its result. Ledger and journal writes still replace files by rename. These moves change which files the drift check watches, not the model actions or invariants.
+
 ## Negative controls
 
 Each guard is disabled only in disposable source/model copies. The matching code replay fails, then the restored model/code passes.

@@ -1,5 +1,5 @@
 {
-  "syncCommit": "0c54a3d0d88f2c3c107b9680d4787391454cbd83",
+  "syncCommit": "3433256aa1a57a82c03a347426bb41fee45dd65c",
   "files": [
     "src/coordinator.mjs",
     "src/coordinator-store.mjs",
@@ -11,6 +11,13 @@
     "src/task-provider.mjs",
     "src/history-worker.mjs",
     "src/task-workspaces.mjs",
-    "extension/coordinator.mjs"
+    "src/task-recovery.mjs",
+    "src/catalog.mjs",
+    "src/shared.mjs",
+    "src/host.mjs",
+    "extension/coordinator.mjs",
+    "extension/session-coordinator.mjs",
+    "extension/worker.mjs",
+    "extension/host-rpc.mjs"
   ]
 }

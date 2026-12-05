@@ -1,17 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 
 const route = '/session-icons-prototype.html';
-// Build reference artwork from the production drawing code, not another manually maintained snapshot.
-const source = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
-const start = source.indexOf('const botStar ='), end = source.indexOf('const personalityKinds =');
-if (start < 0 || end <= start) throw new Error('Production drawing block moved; update the prototype reference.');
-const productionSvg = runInNewContext(source.slice(start, end) + '\nbotSvg');
+let referencePage;
+test.beforeAll(async ({ browser, baseURL }) => {
+  referencePage = await browser.newPage();
+  await referencePage.goto(new URL('/health', baseURL).href);
+});
+test.afterAll(async () => { await referencePage?.close(); });
 async function expectOriginalArtwork(page) {
   const bots = page.locator('.layout-bot:not([data-kind=orbit])'); // The catalogue keeps the original Orbit.
   const attributes = await bots.evaluateAll(nodes => nodes.map(node => ({ kind: node.dataset.kind, mood: node.dataset.mood, size: Number(node.dataset.size), unread: node.dataset.unread === 'true' })));
-  const references = attributes.map(({ kind, mood, size, unread }) => productionSvg(kind, mood, size, unread));
+  const references = await referencePage.evaluate(async attributes => {
+    const { botSvg } = await import('/avatars.js');
+    return attributes.map(({ kind, mood, size, unread }) => botSvg(kind, mood, size, unread));
+  }, attributes);
   const matches = await bots.evaluateAll((nodes, references) => nodes.map((node, index) => {
     const reference = new DOMParser().parseFromString(references[index], 'text/html').querySelector('svg');
     return node.querySelector('svg').innerHTML === reference.innerHTML;

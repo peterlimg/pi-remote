@@ -19,7 +19,7 @@ Run from the repository root. These are bounded safety checks, not a whole-syste
 | `UncertainEffectsBlock` | A missing tool outcome prevents automatic continuation. | An outside action could run twice. |
 | `RecoveryIsBounded` | At most two automatic attempts precede escalation. | Broken work retries indefinitely. |
 
-TLC 1.7.4 is pinned by SHA-256 in check.mjs. Java 11+ is required, preferably Temurin 21. The runner uses `JAVA`, PATH Java, or mise Temurin 21. `TLA2TOOLS` may select the pinned jar; otherwise it is downloaded and cached.
+TLC 1.7.4 is pinned by SHA-256 in verification/tlc.mjs. Java 11+ is required, preferably Temurin 21. The runner uses `JAVA`, PATH Java, or mise Temurin 21. `TLA2TOOLS` may select the pinned jar; otherwise it is downloaded and cached.
 
 ## Run
 
@@ -43,8 +43,8 @@ Read shortest counterexamples and show the chart in the reader's words. Inspecti
 | --- | --- |
 | Initial task, durable mailbox, queued follow-up | `Coordinators.assign`, `queueInput`, `action(message)` in src/coordinator.mjs |
 | Before/after/failed command | `Coordinators.send` journals `beforeCommand`, dispatch and `afterCommand`/`failedCommand`; command IDs fence late completions. Phone `command`/`answer` use `assertPhoneWritable` inside their journal actions. |
-| Read receipt / current report / acceptance | `report`, `action(accept)`; extension/coordinator.mjs `context`, `tool_call`, `task_report` |
-| Recorded bodies versus unread input | src/task-input.mjs `encodeTaskInput`; src/history-worker.mjs `taskRecovery` branch scan |
+| Read receipt / current report / acceptance | `report`, `action(accept)`; extension/worker.mjs `context`, `tool_call`, `task_report` |
+| Recorded bodies versus unread input | src/task-input.mjs `encodeTaskInput`; src/history-worker.mjs `branchMessages` scan; src/task-recovery.mjs `analyzeTaskRecovery` |
 | Interrupt, check, continue or block | `interrupt`, `advanceTask`, `deliver`, `blockRecovery`; capture generation and recheck after every awaited read/start boundary |
 | Stop and reactivation | `action(stop/message/recover)`; cancel inputs and fence pending recovery before abort; reject continuation during Stop |
 | Restart | Constructor fences mailbox generations, preserves inputs/budget and restores recoverable work; legacy tasks remain inspection-first |
