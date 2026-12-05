@@ -296,6 +296,7 @@ try {
   assert.equal(records().filter(row => row.type === 'query').length, beforeMigration);
   const migration = worker.command({ type: 'prompt', text: '/sdk-recover' });
   await answer(true); await migration;
+  await until(() => entries().at(-1)?.customType === 'claude-sdk-recovery', 'persisted migration approval');
   assert.equal((await send('recall')).stopReason, 'stop');
   assert.equal(records().filter(row => row.type === 'query').at(-1).resumed, false);
   assert.notEqual(entries().findLast(entry => entry.customType === 'claude-sdk-checkpoint').data.configuration, legacyConfiguration);
