@@ -13,6 +13,10 @@ test('Miso keeps failed check-ins useful and background compaction out of the ch
     prefix: [fileURLToPath(new URL('../fixtures/fake-pi.mjs', import.meta.url))] } });
   try {
     await page.goto(`http://127.0.0.1:${host.http.address().port}/#token=${config.clientToken}`);
+    await expect(page.locator('#connection')).toHaveText('Computer connected');
+    await expect(page.locator('#assistant-open')).toBeHidden();
+    await page.evaluate(() => localStorage.setItem('pi-remote-show-miso', '1'));
+    await page.reload();
     await page.locator('#assistant-open').click();
     await expect(page.locator('#title')).toHaveText('Miso');
     const id = host.assistant.id, event = { sessionId: 'a'.repeat(64), kind: 'finished', title: 'Video',

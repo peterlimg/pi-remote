@@ -537,7 +537,8 @@ function connect() {
       supportsActivityDebug = packet.supportsActivityDebug === true;
       supportsCoordinator = packet.supportsCoordinator === true;
       supportsWorkerInspection = packet.supportsWorkerInspection === true;
-      $('assistant-open').hidden = packet.supportsAssistant !== true; assistantId = packet.assistantId; pushController.setKey(packet.pushKey);
+      $('assistant-open').hidden = packet.supportsAssistant !== true || localStorage.getItem('pi-remote-show-miso') !== '1';
+      assistantId = packet.assistantId; pushController.setKey(packet.pushKey);
       if (supportsSessionSections) legacyList = undefined;
       blankDir = typeof packet.blankDir === 'string' ? packet.blankDir : undefined;
       for (const [id, item] of pending) {

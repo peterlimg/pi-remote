@@ -101,11 +101,12 @@ try {
   let client = await socket(url.replace('http:', 'ws:') + '/ws', clientToken, url);
   await until(() => client.messages.some(packet => packet.type === 'ready'));
   assert.equal((await client.request('pin', { sessionId: project.id, pinned: true })).ok, true, 'List updates before Miso exists must not refresh an undefined session');
-  browser = await chromium.launch({ channel: process.env.PI_REMOTE_TEST_CHANNEL });
+  browser = await chromium.launch({ channel: process.env.PI_REMOTE_TEST_CHANNEL || 'chromium' });
   context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, reducedMotion: 'reduce',
     ...(recording ? { recordVideo: { dir: join(evidence, 'video'), size: { width: 390, height: 844 } } } : {}) });
   await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
   await context.grantPermissions(['notifications'], { origin: url });
+  await context.addInitScript(() => localStorage.setItem('pi-remote-show-miso', '1'));
   const page = await context.newPage(), errors = [], frames = [];
   recordAt = Date.now(); video = page.video();
   page.on('pageerror', error => errors.push(error.message));
