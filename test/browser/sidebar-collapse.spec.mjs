@@ -8,11 +8,11 @@ test('horizontal conversation swipes toggle Sessions without changing the draft'
   const toggle = page.locator('#sidebar-toggle');
   const cdp = browserName === 'chromium' && await page.context().newCDPSession(page);
   const swipe = async (dx, dy, canceled = false) => {
-    const { x, y, width } = await page.locator('#transcript').boundingBox();
+    const { x, y, width } = await page.locator('main').boundingBox();
     const mainX = () => page.locator('main').evaluate(node => node.getBoundingClientRect().left);
     const before = await mainX();
-    const start = { x: Math.round(x + width - 10), y: Math.round(y + 130) };
-    if (dx > 0) start.x = Math.round(x + 12);
+    const start = { x: Math.round(x + width - 32), y: Math.round(y + 130) };
+    if (dx > 0) start.x = Math.round(x + 32);
     const end = { x: start.x + dx, y: start.y + dy };
     if (cdp) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
@@ -29,7 +29,8 @@ test('horizontal conversation swipes toggle Sessions without changing the draft'
       }
     }, { start, end, canceled });
   };
-  for (const args of [[-30, 0], [-80, 70], [-100, 0, true]]) {
+  const expandedX = (await page.locator('main').boundingBox()).x;
+  for (const args of [[-30, 0], [-100, 0, true]]) {
     const before = (await page.locator('main').boundingBox()).x;
     await swipe(...args);
     await expect.poll(async () => (await page.locator('main').boundingBox()).x).toBe(before);
@@ -37,7 +38,10 @@ test('horizontal conversation swipes toggle Sessions without changing the draft'
   }
   await swipe(-100, 0);
   await expect(page.locator('#sidebar')).toBeHidden();
+  await expect.poll(async () => (await page.locator('main').boundingBox()).x).toBe(0);
   await swipe(100, 0);
+  await expect.poll(async () => (await page.locator('main').boundingBox()).x).toBe(expandedX);
+  await swipe(-80, 70);
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#title')).toHaveText('Project Alpha');
   await expect(page.locator('#prompt')).toHaveValue('Keep this draft');

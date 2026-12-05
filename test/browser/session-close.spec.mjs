@@ -294,13 +294,13 @@ test('closing requires confirmation, syncs across phones and keeps history, with
     await expect(page.locator('#transcript')).toContainText('History is still here.');
 
     // A failed disk write leaves the row and history untouched and reports a safe error.
-    mkdirSync(closedFile + '.tmp');
+    rmSync(closedFile);
+    mkdirSync(closedFile);
     await page.getByLabel('Session details', { exact: true }).click();
     await confirmClose(() => page.getByRole('button', { name: 'Close session', exact: true }).click());
     await expect(page.locator('#notice')).toHaveText('Could not save closed sessions. Try again.');
     await expect(savedRow).toHaveCount(1);
     expect(host.service.closedSessions.has(saved.id)).toBe(false);
-    rmSync(closedFile + '.tmp', { recursive: true });
     for (const [file, text] of originals) expect(readFileSync(file, 'utf8')).toBe(text);
     expect(errors).toEqual([]);
     await testInfo.attach('session-close', { body: await page.locator('body').ariaSnapshot(), contentType: 'text/plain' });

@@ -88,6 +88,16 @@ test('all saved messages remain reachable with bounded scrollback while Pi keeps
     await expect(transcript.getByRole('status')).toHaveCount(0);
     expect(await page.locator('[data-message-id="m550"]').evaluate(node => Math.abs(node.getBoundingClientRect().top - window.pageAnchorTop))).toBeLessThan(2);
     expect(await messages.count()).toBeLessThanOrEqual(200);
+    const anchor = page.locator('[data-message-id="m549"]');
+    await anchor.evaluate(node => new Promise(resolve => {
+      const box = node.closest('#transcript');
+      box.addEventListener('scroll', resolve, { once: true });
+      box.scrollTop += node.getBoundingClientRect().top - box.getBoundingClientRect().top + 20;
+    }));
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => anchor.evaluate(node => Math.abs(node.getBoundingClientRect().top - node.closest('#transcript').getBoundingClientRect().top + 20))).toBeLessThan(2);
+    }
     await transcript.evaluate(node => { node.scrollTop = 0; });
     await expect.poll(firstNumber).toBeLessThan(450);
     expect(await messages.count()).toBeLessThanOrEqual(200);

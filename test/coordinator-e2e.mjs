@@ -223,16 +223,19 @@ if (process.argv[2] === 'doctor') {
       if (height < 600) await page.locator('#prompt').focus(); else await page.locator('#prompt').blur();
       const workers = page.getByRole('region', { name: 'Workers', exact: true });
       await check(page.locator('#coordinator-worker-summary')).toHaveText('1 working · 1 needs answer');
-      const measured = await page.evaluate(() => {
-        const rect = id => { const box = document.getElementById(id).getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: box.height }; };
-        const thread = document.getElementById('transcript');
-        thread.scrollTop = thread.scrollHeight;
-        const contentBottom = Math.max(...Array.from(thread.children, row => row.getBoundingClientRect().bottom));
-        return { workers: rect('coordinator-context'), transcript: rect('transcript'), contentBottom, composer: rect('composer'), overflow: document.documentElement.scrollWidth > innerWidth };
-      });
-      assert(!measured.overflow && measured.workers.top - measured.transcript.top >= 80 && measured.workers.height <= 48);
-      assert(measured.contentBottom <= measured.workers.top + 1 && measured.workers.bottom <= measured.composer.top + 1, `${name}: ${JSON.stringify(measured)}`);
-      assert(measured.composer.top - measured.workers.bottom <= 12 && measured.composer.bottom <= height + 1);
+      let measured;
+      await check(async () => {
+        measured = await page.evaluate(() => {
+          const rect = id => { const box = document.getElementById(id).getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: box.height }; };
+          const thread = document.getElementById('transcript');
+          thread.scrollTop = thread.scrollHeight;
+          const contentBottom = Math.max(...Array.from(thread.children, row => row.getBoundingClientRect().bottom));
+          return { workers: rect('coordinator-context'), transcript: rect('transcript'), contentBottom, composer: rect('composer'), overflow: document.documentElement.scrollWidth > innerWidth };
+        });
+        assert(!measured.overflow && measured.workers.top - measured.transcript.top >= 80 && measured.workers.height <= 48);
+        assert(measured.contentBottom <= measured.workers.top + 1 && measured.workers.bottom <= measured.composer.top + 1, `${name}: ${JSON.stringify(measured)}`);
+        assert(measured.composer.top - measured.workers.bottom <= 12 && measured.composer.bottom <= height + 1);
+      }).toPass({ timeout: 5000 });
       await snapshot(name + '-main');
       await page.locator('#coordinator-open').focus(); await page.keyboard.press('Space');
       await check(page.locator('#coordinator-sheet')).toBeVisible();

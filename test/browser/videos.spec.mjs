@@ -191,6 +191,8 @@ for (const [orientation, buffer, width] of [
   await expect(play).toBeVisible();
   await expect(play.locator('img')).toBeVisible();
   await expect.poll(() => play.locator('img').evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('#app')).not.toHaveClass(/opening/);
+  await play.click({ trial: true });
   const previewSize = await play.boundingBox();
   expect(previewSize.width).toBeLessThanOrEqual(160);
   expect(previewSize.height).toBeLessThanOrEqual(160);

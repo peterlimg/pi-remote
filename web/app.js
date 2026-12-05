@@ -310,7 +310,8 @@ function readingAnchor() {
   return node && { key: node.dataset.scrollKey, id: node.dataset.messageId, top: node.getBoundingClientRect().top };
 }
 function restoreReadingAnchor(box, anchor) {
-  const node = [...box.querySelectorAll('[data-scroll-key]')].find(item => item.dataset.scrollKey === anchor.key || anchor.id && item.dataset.messageId === anchor.id);
+  const rows = [...box.querySelectorAll('[data-scroll-key]')];
+  const node = (anchor.id && rows.find(item => item.dataset.messageId === anchor.id)) || rows.find(item => item.dataset.scrollKey === anchor.key);
   if (node) box.scrollTop += node.getBoundingClientRect().top - anchor.top;
 }
 function mergeHistory(before, after) {
