@@ -339,6 +339,8 @@ $('model').title = 'Switch model: GPT-6.1 Sol'; $('model').setAttribute('aria-la
 $('reasoning-control').hidden = false; $('reasoning-value').textContent = 'Max';
 $('usage-meter').hidden = false; $('usage-meter').dataset.level = 'normal'; $('usage-meter').setAttribute('aria-label', 'Usage: 12% of context used');
 $('usage-arc').setAttribute('stroke-dasharray', '12 100');
+$('session-swipe').hidden = false;
+$('session-dots').innerHTML = '<div class="session-dots-track"><i></i><b></b></div>';
 $('status-line').innerHTML = '<span data-level="normal">12%/200k</span>';
 $('composer').addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
 function sendToCoordinator(text) {

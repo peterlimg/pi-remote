@@ -22,7 +22,7 @@ async function observe(page) {
   return () => {
     expect(errors).toEqual([]); expect(sockets).toEqual([]);
     const origin = new URL(page.url()).origin;
-    const allowed = [route, '/coordinator-prototype.js', '/coordinator-prototype.css', '/style.css', '/icon.svg'];
+    const allowed = [route, '/coordinator-prototype.js', '/coordinator-prototype.css', '/style.css', '/voice.css', '/icon.svg'];
     expect(requests.filter(r => new URL(r.url).origin !== origin || !allowed.includes(new URL(r.url).pathname) || r.method !== 'GET' || ['fetch', 'xhr', 'websocket'].includes(r.type))).toEqual([]);
   };
 }
@@ -34,7 +34,7 @@ async function production(page) {
   await page.routeWebSocket('**/ws', ws => ws.onMessage(raw => {
     const packet = JSON.parse(raw);
     if (packet.type === 'auth') {
-      ws.send(JSON.stringify({ type: 'ready', supportsImages: true }));
+      ws.send(JSON.stringify({ type: 'ready', supportsImages: true, supportsVoice: true, voiceInput: 'webrtc-buffered' }));
       ws.send(JSON.stringify({ type: 'sessions', sessions: [state] }));
     } else {
       if (packet.op === 'watch') ws.send(JSON.stringify({ type: 'snapshot', sessionId: state.id, version: 1, state }));
@@ -54,8 +54,9 @@ async function composerAppearance(page) {
       'border-color', 'border-radius', 'padding', 'margin', 'gap', 'flex-wrap', 'box-shadow', 'overflow-x', 'overflow-y'];
     return [root, ...root.querySelectorAll('*')].map(n => {
       const style = getComputedStyle(n), r = n.getBoundingClientRect();
+      const stackHeight = n.closest('#session-swipe') ? parseFloat(style.getPropertyValue('--coordinator-height')) || 0 : 0;
       return { id: n.id || n.tagName + '.' + n.className, css: Object.fromEntries(props.map(p => [p, style.getPropertyValue(p)])),
-        rect: (r.width && r.height ? [r.x - base.x, r.y - base.y, r.width, r.height] : [0, 0, 0, 0]).map(v => Math.round(v * 100) / 100) };
+        rect: (r.width && r.height ? [r.x - base.x, r.y - base.y + stackHeight, r.width, r.height] : [0, 0, 0, 0]).map(v => Math.round(v * 100) / 100) };
     });
   });
 }

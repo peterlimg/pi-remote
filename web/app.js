@@ -205,7 +205,7 @@ const listRoot = () => $(listSection === 'overview' ? 'sessions' : 'collection-s
 const submissions = new Map();
 const sending = new Map(), changingReasoning = new Set(), changingFastMode = new Set(), commandCatalog = new Map();
 let commandOptions = [], commandIndex = 0, commandDismissed = false, commandRender;
-let supportsVoice = false, voice, voiceLoading;
+let supportsAssistant = false, supportsVoice = false, voice, voiceLoading;
 function loadVoice() {
   if (voice || voiceLoading) return;
   // Static assets update before a busy host can restart; older hosts cannot serve this module yet.
@@ -537,7 +537,8 @@ function connect() {
       supportsActivityDebug = packet.supportsActivityDebug === true;
       supportsCoordinator = packet.supportsCoordinator === true;
       supportsWorkerInspection = packet.supportsWorkerInspection === true;
-      $('assistant-open').hidden = packet.supportsAssistant !== true || localStorage.getItem('pi-remote-show-miso') !== '1';
+      supportsAssistant = packet.supportsAssistant === true;
+      $('assistant-open').hidden = !supportsAssistant || localStorage.getItem('pi-remote-show-miso') !== '1';
       assistantId = packet.assistantId; pushController.setKey(packet.pushKey);
       if (supportsSessionSections) legacyList = undefined;
       blankDir = typeof packet.blankDir === 'string' ? packet.blankDir : undefined;
@@ -625,10 +626,10 @@ function viewedSession() {
   return document.visibilityState === 'visible' && document.querySelector('main').getClientRects().length && !$('app').hidden ? selected || null : null;
 }
 function reportViewing() {
-  if (connected && socket?.readyState === WebSocket.OPEN) transmit(socket, { op: 'viewing', id: crypto.randomUUID(), viewingSessionId: viewedSession() });
+  if (supportsAssistant && connected && socket?.readyState === WebSocket.OPEN) transmit(socket, { op: 'viewing', id: crypto.randomUUID(), viewingSessionId: viewedSession() });
 }
 window.addEventListener('resize', reportViewing);
-window.addEventListener('pagehide', () => { if (connected) transmit(socket, { op: 'viewing', id: crypto.randomUUID(), viewingSessionId: null }); });
+window.addEventListener('pagehide', () => { if (supportsAssistant && connected) transmit(socket, { op: 'viewing', id: crypto.randomUUID(), viewingSessionId: null }); });
 // Mobile browsers suspend sockets and timers in the background. Start fresh on return.
 function reconnectNow() { if (token && !manualClose) { retry = 0; connect(); } }
 window.addEventListener('online', reconnectNow);
@@ -2593,7 +2594,7 @@ function openUsage() {
   openPicker(selected, 'usage', $('usage-meter'));
   renderUsagePanel(); loadUsage(selected, 'panel');
 }
-$('usage-meter').addEventListener('click', () => settingsPicker?.kind === 'usage' ? closePicker() : openUsage());
+$('usage-meter').addEventListener('click', () => { haptic(); if (settingsPicker?.kind === 'usage') closePicker(); else openUsage(); });
 $('status-line').addEventListener('click', () => $('usage-meter').click());
 setInterval(() => { if (!document.hidden && selected) loadUsage(selected); }, 15000);
 function modelVersion(model) {

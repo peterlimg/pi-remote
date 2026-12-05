@@ -21,7 +21,7 @@ async function isolated(page) {
   return () => {
     expect(errors).toEqual([]);
     const origin = new URL(page.url()).origin;
-    const allowed = ['/coordinator-prototype.html', '/coordinator-prototype.js', '/coordinator-prototype.css', '/style.css', '/icon.svg'];
+    const allowed = ['/coordinator-prototype.html', '/coordinator-prototype.js', '/coordinator-prototype.css', '/style.css', '/voice.css', '/icon.svg'];
     expect(requests.filter(request => request.method !== 'GET' || new URL(request.url).origin !== origin || !allowed.includes(new URL(request.url).pathname))).toEqual([]);
   };
 }

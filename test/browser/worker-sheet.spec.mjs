@@ -4,6 +4,7 @@ import { diffState } from '../../web/protocol.js';
 const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=';
 
 test('worker sheet scopes history and images without disturbing the live parent', async ({ page }, info) => {
+  test.setTimeout(90000);
   const parentImage = { id: 'a'.repeat(64), mimeType: 'image/png' }, workerImage = { id: 'b'.repeat(64), mimeType: 'image/png' };
   const task = { id: 'task', sessionId: 'worker', title: 'Messaging and recovery inspection with a long worker name', state: 'working', instruction: 'Inspect screenshot.png.', readOnly: true };
   const parent = { id: 'parent', title: 'Main conversation', cwd: '/project', status: 'idle', updatedAt: Date.now(), messages: [

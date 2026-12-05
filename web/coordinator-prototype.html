@@ -24,7 +24,10 @@
       <header class="conversation-header">
         <button id="study-back" class="quiet mobile-only" type="button" aria-label="Back to Pi Remote"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
         <div class="conversation-heading"><div class="heading-slot"><span class="study-avatar" aria-hidden="true"><svg viewBox="0 0 32 32" width="28" height="28"><rect x="5" y="7" width="22" height="21" rx="8" fill="currentColor"/><circle cx="12" cy="17" r="2" fill="var(--bg)"/><circle cx="20" cy="17" r="2" fill="var(--bg)"/><path d="M16 7V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><div class="heading-text"><h1 id="title">Mobile review</h1><p id="study-subtitle">Coordinator · Sample</p></div></div></div>
-        <button class="prototype-about" type="button" aria-label="About this design study" popovertarget="study-info"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+        <div class="conversation-actions">
+          <button id="usage-meter" type="button" class="quiet" aria-label="Usage" title="Context usage" aria-expanded="false" aria-controls="settings-picker" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.5" aria-hidden="true"><circle class="usage-track" cx="12" cy="12" r="9"/><circle id="usage-arc" cx="12" cy="12" r="9" pathLength="100" stroke="currentColor" stroke-dasharray="0 100" transform="rotate(-90 12 12)"/></svg></button>
+          <button class="prototype-about" type="button" aria-label="About this design study" popovertarget="study-info"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+        </div>
       </header>
       <section id="transcript" aria-label="Conversation" tabindex="0"><div id="agent-activity" role="status" hidden><svg class="activity-dots" viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="4" r="2"/><circle cx="4.8" cy="13" r="2"/><circle cx="15.2" cy="13" r="2"/></svg><span id="activity-label"></span></div></section>
       <section id="stack-dock" class="stack-dock" aria-label="Sources owned by Mobile review">
@@ -37,7 +40,8 @@
       </section>
       <div id="worker-inspection" class="worker-inspection" hidden><p>Read-only worker log. Give instructions to Mobile review in the main conversation.</p><button class="quiet" type="button" data-session="coordinator">Back to main conversation</button></div>
       <form id="composer" class="composer" hidden>
-        <div id="session-swipe" class="session-swipe" aria-hidden="true" hidden><div id="session-dots" class="session-dots"></div></div>
+        <div id="session-swipe" class="session-swipe" title="Pull up for a new session" aria-hidden="true" hidden><div id="session-dots" class="session-dots"></div></div>
+        <div id="pull-new-session" aria-hidden="true" hidden><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="16" cy="16" r="14" pathLength="1"/><path d="M12 20.5 9.5 22l.8-3.2a6.5 6.5 0 1 1 1.7 1.7Z" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pull up for new session</span></div>
         <button id="scroll-bottom" type="button" aria-label="Go to thread bottom" title="Go to thread bottom" aria-controls="transcript" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
         <dialog id="settings-dialog" class="settings-dialog" aria-label="Model settings" tabindex="-1" autofocus>
         <section id="settings-picker" class="command-menu settings-picker" aria-label="Choose a model" hidden>
@@ -51,6 +55,7 @@
           <footer><p id="picker-help" class="hint" role="status"></p><button id="model-retry" type="button" class="secondary" hidden>Try again</button></footer>
         </section>
         </dialog>
+        <button id="quote-selection" type="button" aria-controls="prompt" hidden>Quote selection</button>
         <label class="sr-only" for="prompt">Message</label>
         <div id="command-menu" class="command-menu" hidden>
           <div id="command-options" role="listbox" aria-label="Pi commands"></div>
@@ -58,19 +63,26 @@
         </div>
         <p id="composer-send-status" class="hint" role="status" hidden></p>
         <div id="attachments" class="attachments" aria-label="Attached images and videos" hidden></div>
+        <div id="quote-preview" role="group" aria-label="Quoted selection" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5-6 6 6 6m-6-6h11a6 6 0 0 1 6 6v2"/></svg>
+          <span id="quote-excerpt"></span>
+          <button id="remove-quote" type="button" class="quiet" aria-label="Remove quote"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </div>
         <textarea id="prompt" rows="1" placeholder="Type / for commands" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="command-options" aria-expanded="false"></textarea>
         <div class="composer-toolbar">
+          <button id="voice-cancel" type="button" class="quiet" aria-label="Cancel dictation" title="Discard recording" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+          <div id="voice-status" hidden><span id="voice-label" role="status"></span><div id="voice-waveform" aria-hidden="true"></div></div>
           <button id="attach" type="button" class="quiet" aria-label="Add attachments" title="Attach up to 4 images or videos. Images: 2 MB total. Videos: 500 MB each. Original videos are uploaded to your computer."><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><input id="image-files" type="file" aria-label="Attach images and videos" accept="image/jpeg,image/png,image/gif,image/webp,video/*" multiple hidden>
           <div id="composer-connection" role="status" hidden><span class="connection-spinner" aria-hidden="true"></span><span id="composer-connection-text">Connecting</span></div>
           <div class="composer-settings">
             <button id="model" class="setting-control" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-dialog" hidden><span id="model-name"></span></button>
             <button id="reasoning-control" class="setting-control" type="button" aria-label="Reasoning effort" title="Change reasoning effort" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-dialog" hidden><span id="reasoning-value"></span></button>
           </div>
-          <svg id="fast-mode" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Fast mode enabled" hidden><title>Fast mode enabled</title><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></svg>
+          <button id="fast-mode" type="button" aria-label="Fast mode" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></svg></button>
           <div class="composer-actions">
-            <button id="usage-meter" type="button" class="quiet" aria-label="Usage" title="Context usage" aria-expanded="false" aria-controls="settings-picker" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.5" aria-hidden="true"><circle class="usage-track" cx="12" cy="12" r="9"/><circle id="usage-arc" cx="12" cy="12" r="9" pathLength="100" stroke="currentColor" stroke-dasharray="0 100" transform="rotate(-90 12 12)"/></svg></button>
             <button id="commands" type="button" class="quiet" aria-label="Open slash commands" title="Open slash commands" aria-haspopup="listbox" aria-controls="command-options" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m15 5-6 14"/></svg></button>
             <button id="abort" type="button" class="quiet" aria-label="Abort turn" title="Abort this turn. Queued messages may still run."><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
+            <button id="voice-record" type="button" class="quiet" aria-label="Dictate with ChatGPT" aria-pressed="false" title="Dictate with this computer’s Codex ChatGPT sign-in. Audio is sent to OpenAI." hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><svg class="voice-stop-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
             <button id="send" type="submit" aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
           </div>
         </div>
@@ -134,7 +146,10 @@
       <header class="conversation-header">
         <a id="back" class="quiet preview-back mobile-only" href="/" aria-label="Back to Pi Remote"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a>
         <div class="conversation-heading"><div class="heading-slot"><div class="heading-text"><h1 id="title">Trace messaging to Pi and host restart recovery risks</h1></div></div></div>
-        <button class="study-about" type="button" aria-label="About these prototypes" popovertarget="study-info"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+        <div class="conversation-actions">
+          <button id="usage-meter" type="button" class="quiet" aria-label="Usage" title="Context usage" aria-expanded="false" aria-controls="settings-picker" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.5" aria-hidden="true"><circle class="usage-track" cx="12" cy="12" r="9"/><circle id="usage-arc" cx="12" cy="12" r="9" pathLength="100" stroke="currentColor" stroke-dasharray="0 100" transform="rotate(-90 12 12)"/></svg></button>
+          <button class="study-about" type="button" aria-label="About these prototypes" popovertarget="study-info"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+        </div>
       </header>
       <section id="transcript" aria-label="Main conversation" tabindex="0">
         <article class="message user" aria-label="You"><div class="message-text">Start two workers named Messaging and Recovery.

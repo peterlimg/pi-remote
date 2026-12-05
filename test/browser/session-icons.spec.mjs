@@ -229,7 +229,7 @@ test('32px bots stay aligned across session states and preserve icon and emoji c
     await row.click();
     await page.getByLabel('Session details', { exact: true }).click();
     await expect(page.locator('.session-details input, .session-details select')).toHaveCount(0);
-    expect((await page.locator('.session-details').boundingBox()).height).toBeLessThan(160);
+    await expect(page.getByRole('button', { name: 'Reload app' })).toBeInViewport();
     await page.getByRole('button', { name: /^Session icon / }).click();
     await expect(picker).toBeVisible();
     const header = await page.locator('.conversation-header').boundingBox(), overlay = await picker.boundingBox();

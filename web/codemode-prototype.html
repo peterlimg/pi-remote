@@ -31,7 +31,8 @@
     <main id="study-thread" aria-label="Sample conversation" tabindex="0"></main>
     <div class="sample-composer" inert aria-label="Sample composer, not connected">
       <form id="composer" class="composer" hidden>
-        <div id="session-swipe" class="session-swipe" aria-hidden="true" hidden><div id="session-dots" class="session-dots"></div></div>
+        <div id="session-swipe" class="session-swipe" title="Pull up for a new session" aria-hidden="true" hidden><div id="session-dots" class="session-dots"></div></div>
+        <div id="pull-new-session" aria-hidden="true" hidden><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="16" cy="16" r="14" pathLength="1"/><path d="M12 20.5 9.5 22l.8-3.2a6.5 6.5 0 1 1 1.7 1.7Z" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Pull up for new session</span></div>
         <button id="scroll-bottom" type="button" aria-label="Go to thread bottom" title="Go to thread bottom" aria-controls="transcript" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
         <dialog id="settings-dialog" class="settings-dialog" aria-label="Model settings" tabindex="-1" autofocus>
         <section id="settings-picker" class="command-menu settings-picker" aria-label="Choose a model" hidden>
@@ -45,6 +46,7 @@
           <footer><p id="picker-help" class="hint" role="status"></p><button id="model-retry" type="button" class="secondary" hidden>Try again</button></footer>
         </section>
         </dialog>
+        <button id="quote-selection" type="button" aria-controls="prompt" hidden>Quote selection</button>
         <label class="sr-only" for="prompt">Message</label>
         <div id="command-menu" class="command-menu" hidden>
           <div id="command-options" role="listbox" aria-label="Pi commands"></div>
@@ -52,6 +54,11 @@
         </div>
         <p id="composer-send-status" class="hint" role="status" hidden></p>
         <div id="attachments" class="attachments" aria-label="Attached images and videos" hidden></div>
+        <div id="quote-preview" role="group" aria-label="Quoted selection" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5-6 6 6 6m-6-6h11a6 6 0 0 1 6 6v2"/></svg>
+          <span id="quote-excerpt"></span>
+          <button id="remove-quote" type="button" class="quiet" aria-label="Remove quote"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </div>
         <textarea id="prompt" rows="1" placeholder="Type / for commands" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="command-options" aria-expanded="false"></textarea>
         <div class="composer-toolbar">
           <button id="voice-cancel" type="button" class="quiet" aria-label="Cancel dictation" title="Discard recording" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>

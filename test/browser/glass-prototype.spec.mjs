@@ -19,12 +19,12 @@ test('glass comparison reuses the controls without connecting to or changing ses
       await expect(page.locator('#prompt')).toHaveValue('Keep my draft sharp');
       await page.locator('.session-info summary').click();
       await expect(page.locator('#project')).toBeVisible();
-      const materials = await page.locator('.conversation-heading, .composer, .session-details, .coordinator-context').evaluateAll(nodes => nodes.map(node => {
-        const style = getComputedStyle(node);
-        return [style.backgroundColor, style.backgroundImage, style.boxShadow];
+      const materials = await page.locator('.conversation-heading, .composer, .session-details, #coordinator-open').evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node, node.id === 'coordinator-open' ? '::before' : null);
+        return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.borderTopWidth];
       }));
       for (const material of materials) expect(material).toEqual(materials[0]);
-      for (const selector of ['.conversation-heading', '.composer', '.session-details', '.coordinator-context', '#settings-picker']) {
+      for (const selector of ['.conversation-heading', '.composer', '.session-details', '#settings-picker']) {
         await expect(page.locator(selector)).toHaveCSS('border-top-width', '1px');
         await expect(page.locator(selector)).not.toHaveCSS('box-shadow', /inset/);
       }
