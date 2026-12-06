@@ -158,35 +158,19 @@ Because your computer serves the web UI, most app updates need no relay redeploy
 
 ## Documentation and development
 
-Deep-dive docs for individual subsystems live in `docs/` and `ios/`:
-
-| Guide | Topic |
-| --- | --- |
-| [docs/assistant.md](docs/assistant.md) | Miso check-ins, approved drafts, notifications and delivery limits |
-| [docs/coordinator.md](docs/coordinator.md) | Background workers, Git worktrees, permissions, and restart recovery |
-| [docs/voice-dictation.md](docs/voice-dictation.md) | Dictation, microphone privacy and live verification |
-| [docs/generated-videos.md](docs/generated-videos.md) | Stage a video attachment for the phone |
-| [docs/phone-login.md](docs/phone-login.md) | 6-digit SPEKE pairing protocol, Safari-to-PWA handoff, and reconnect behavior |
-| [docs/session-lifecycle.md](docs/session-lifecycle.md) | Terminal handoff, worker-only updates and safe host restarts |
-| [ios/PiRemote/README.md](ios/PiRemote/README.md) | Native iPhone `WKWebView` client, Xcode setup, and haptic checks |
-| [DESIGN.md](DESIGN.md) | Design decisions for the conversation and Workers sheet |
+- **Phone:** [Pair a device](docs/phone-login.md), [dictate a message](docs/voice-dictation.md), [send a generated video](docs/generated-videos.md), or [build the native iPhone client](ios/PiRemote/README.md).
+- **Sessions:** [Use Miso](docs/assistant.md), [delegate work and review a patch](docs/coordinator.md), or [restart the host safely](docs/session-lifecycle.md).
+- **Design and experiments:** [Conversation and Workers sheet decisions](DESIGN.md) and [the blinded comparison of full, domain-only and minimal agent instructions](experiments/instruction-ablation/RESULTS.md).
 
 ### Development checks
 
+From a checkout with Node.js and Git installed:
+
 ```sh
-npm run check
-npm test
+npm ci
+npm run check                # Types, syntax, import boundaries and preview-route isolation
 npx playwright install chromium
-npm run test:browser
+npm run verify:mobile        # Phone login, reopen and sign out on an isolated host
 ```
 
-Targeted end-to-end and TLA+ model-checking suites cover individual subsystems:
-
-```sh
-npm run verify:assistant     # TLA+ invariants for Miso wakes, drafts, and restarts
-npm run test:assistant       # Browser + real host + Pi RPC checks for Miso and Web Push
-npm run verify:coordinator   # TLA+ invariants and host boundary replay for workers
-npm run test:coordinator     # End-to-end worker investigations, worktrees, and integration
-npm run test:voice           # Isolated host + browser WebRTC dictation checks
-npm run test:lifecycle       # Managed session lifecycle and restart recovery
-```
+For a specific change, run the matching check from [package.json](package.json). For example, `npm run test:voice` exercises dictation without a live provider, and `npm run test:coordinator-recovery` checks what happens to unfinished work after a crash. See the [CI workflow](.github/workflows/ci.yml) for the checks run on pushes and pull requests.
