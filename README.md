@@ -4,9 +4,9 @@ Control local [Pi](https://pi.dev) coding-agent sessions from your phone or anot
 
 Run `/pi-remote`, let it create an [opentunnel](https://opentunnel.xyz) address for your computer, and pair your phone with a 6-digit code or QR. Prefer your own relay? Deploy one on Render or your own server instead.
 
-| Session chat | Miso check-ins (opt-in) | Background workers |
-| :---: | :---: | :---: |
-| <img src="docs/assets/chat.png" alt="Pi Remote mobile chat showing tool activity, a rendered Mermaid diagram, and the composer" width="260" /> | <img src="docs/assets/miso.png" alt="Miso session assistant showing a live question card and an editable message draft" width="260" /> | <img src="docs/assets/workers.png" alt="Workers bottom sheet showing an active coding worktree worker and a finished investigation worker" width="260" /> |
+| Session chat | Background workers |
+| :---: | :---: |
+| <img src="docs/assets/chat.png" alt="Pi Remote mobile chat showing tool activity, a rendered Mermaid diagram, and the composer" width="260" /> | <img src="docs/assets/workers.png" alt="Workers bottom sheet showing an active coding worktree worker and a finished investigation worker" width="260" /> |
 
 ## What it does
 
