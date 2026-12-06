@@ -2,7 +2,7 @@
 
 ## Recommendation
 
-Borrow the post's separation of conversation and execution. Add an optional coordinator conversation for one project, backed by ordinary host-managed Pi sessions. Keep the session browser as an inspection and manual-control path.
+Add an optional coordinator conversation for one project, backed by ordinary host-managed Pi sessions. Keep the session browser as an inspection and manual-control path.
 
 The smallest useful version accepts an explicitly requested task, creates its worker, keeps receiving new requests while that worker runs, and delivers results or questions back in the coordinator conversation. Follow-ups carry a selected task ID. Do not start with inferred cross-project routing or autonomous GitHub intake.
 
@@ -14,17 +14,7 @@ Phone: one coordinator conversation
 Tap a task to reply, stop it, or inspect its session.
 ```
 
-An attention inbox is a useful smaller UI change, but does not solve the post's main problem on its own. Someone still has to assign work and remember which conversation owns it.
-
-## What the sources actually support
-
-The [linked post](https://x.com/Blackmambaer/status/2116722042976571463) describes a Router that owns human interaction and independent Workers that execute tasks. It presents the ability to follow only 3–5 sessions as an observation, not a measured universal limit. The post was retrieved through [FxTwitter's mirror](https://api.fxtwitter.com/blackmambaer/status/2116722042976571463), because direct X access returned 403.
-
-DeepSeek's [first-party prototype README](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/README.md) confirms a single-repository agent with separate work items, sessions and directories, GitHub intake, optional Feishu intake, and a panel for work needing a person. It explicitly calls the code a research prototype, not an official product, and says it differs from the article and omits some of its designs. It is a DeepSeek Harness bundle, not a drop-in Pi extension.
-
-The [design philosophy](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/000-philosophy.md) requires explicit requests or written rules, narrow authorization, and messages only when a person needs to act or can use the result. The [panel document](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/005-panel.md) prioritizes work needing a person, then health, then history. Those are good product rules for a phone app regardless of execution architecture.
-
-The [original architecture article](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg) required a verification challenge and could not be read directly. Its specific Router/Worker implementation and performance claims were not independently verified against that primary source. No throughput, cost-saving or overnight-reliability claim is justified by this investigation.
+An attention inbox is a useful smaller UI change, but does not solve task ownership on its own. Someone still has to assign work and remember which conversation owns it.
 
 ## Existing Pi Remote support and gaps
 

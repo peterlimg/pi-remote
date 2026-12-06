@@ -42,26 +42,6 @@ Agent SDK
 
 Wrapping a whole SDK run as one Pi model response would hide or misrepresent intermediate tools and history. Emitting SDK tool calls as ordinary Pi tool calls after the SDK already executed them could execute mutations twice.
 
-## What Amp does
-
-Amp's October 10, 2026 [announcement](https://ampcode.com/news/use-your-claude-plan) states: "Under the hood, this mode uses the Claude Agent SDK instead of Amp's own agent."
-
-Its [Claude subscription documentation](https://ampcode.com/docs/the-dial#use-your-claude-subscription) describes:
-
-- A separate **Claude Code** mode, selected when starting a thread. Amp's general mode rule fixes the mode after the first message.
-- Claude Pro/Max subscription linking for hosted orbs. Local runners and the CLI use the machine's Claude Code installation and login, requiring version 2.1.276 or later. Amp's local Claude mode does not support API keys.
-- Amp's orbs, runners, thread sharing, portals, multiplayer, and thread-to-thread messaging remain available around the SDK agent.
-- Oracle, Librarian, and Illustrator are excluded to avoid additional Amp charges. Claude Code's plan mode, todo tool, and notebook editing are disabled. Painter still uses Amp credits, and hosted orb compute is separate from the Claude subscription.
-
-```text
-Amp normal mode: Amp UI / services -> Amp agent -> model
-Amp Claude mode: Amp UI / services -> Claude Agent SDK -> Claude
-```
-
-This is an external-agent mode, not a claim that Amp feeds subscription tokens into its ordinary model provider. The public docs establish that architecture. A later [static inspection with REA and bun-unpacker](amp-sdk-static-analysis.md) recovered the SDK relay from Amp's published executable. It confirms waiting MCP handlers, tool-result correlation through `extra._meta["claudecode/toolUseId"]`, SDK resume options, and reconnect checkpoints. These are observations of shipped code, not live Amp tests.
-
-For Pi Remote, following Amp means adding a distinct SDK-backed session runtime, preserving the remote UI but mapping SDK sessions, events, permissions, and cancellation. That differs from the Pi-provider experiment below, which retains Pi's agent loop. The experiment is still technically promising, but Amp is not evidence that Pi-style history restoration or that specific tool-handoff technique is solved. Keep SDK-native sessions separate initially rather than promise arbitrary mid-session switching.
-
 ## Recommended paths
 
 ### Use Claude models and the new API credits
@@ -130,4 +110,4 @@ All three final Pi bridge scenarios passed. Reproducible scripts, pinned depende
 
 ## Verification boundary
 
-The experiment validates one live query and one synthetic tool, not a general SDK provider. It did not test transcript replay into a restarted bridge, Pi branch/compaction mapping, model switching, parallel tools, images, mobile model discovery, or real shell/file side effects. The bridge buffers complete assistant messages and zeroes Pi-side usage; partial event mapping and billing accounting remain unimplemented. SDK resume succeeded separately, but does not establish compatibility with Pi history. Reported authentication success does not verify which billing balance was charged or establish approval of this particular Pi adapter. Current support documentation explicitly permits subscription usage through the SDK and third-party apps; Amp provides a documented example of an SDK-native integration.
+The experiment validates one live query and one synthetic tool, not a general SDK provider. It did not test transcript replay into a restarted bridge, Pi branch/compaction mapping, model switching, parallel tools, images, mobile model discovery, or real shell/file side effects. The bridge buffers complete assistant messages and zeroes Pi-side usage; partial event mapping and billing accounting remain unimplemented. SDK resume succeeded separately, but does not establish compatibility with Pi history. Reported authentication success does not verify which billing balance was charged or establish approval of this particular Pi adapter. Current support documentation explicitly permits subscription usage through the SDK and third-party apps.

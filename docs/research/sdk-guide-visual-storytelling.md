@@ -2,15 +2,6 @@
 
 The reader asked for a polished technical blog with animated diagrams, explicitly not a course or step-by-step learning interface. This is an article redesign, not a change to the SDK provider or its readiness claims.
 
-## Research and application
-
-- [Red Blob Games, Little Design Things](https://www.redblobgames.com/making-of/little-things/) discusses matching prose labels to diagram colors, interaction feedback and responsive diagrams. Apply consistent Pi, SDK and guard colors across the article. Keep diagram labels readable on phones instead of shrinking a desktop drawing.
-- [Red Blob Games, Responsive design](https://www.redblobgames.com/making-of/responsive-design/) treats diagrams as responsive content. Use alternate geometries for narrow viewports, while preserving the same meaning and captions.
-- [Bartosz Ciechanowski, GPS](https://ciechanow.ski/gps/) is a primary example of a technical essay supported by interactive illustrations. Borrow the relationship between prose and adjacent illustration, not its positioning lesson, visual assets or tutorial structure.
-- [W3C, Understanding SC 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) requires a pause, stop or hide mechanism for nonessential automatic movement lasting more than five seconds alongside other content. Provide a global motion control, honor reduced motion, and stop diagrams offscreen or in a hidden document.
-
-Direct fetches of the essay sites were blocked by the local fetch tool's fake-IP DNS guard. Research used source-linked search/indexed primary content. These notes do not claim a full live visual audit of those sites.
-
 ## Direction contract
 
 THESIS: A technical essay about one invariant: Pi owns execution and history even when its native Claude context changes. Replace repetitive boxed lists and a large question index with narrative prose and a few wide illustrations.

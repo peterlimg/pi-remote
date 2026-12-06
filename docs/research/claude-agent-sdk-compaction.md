@@ -24,12 +24,6 @@ Pi-approved tools and accepted input
 
 A native SDK compaction does not inherently require deleting or rewriting Pi's audit transcript. The present bridge guard is an implementation restriction, not an SDK requirement. If Pi's active projection is later shortened too, that is a separate, explicitly authorized projection change. Its new fingerprint and kept boundary must be committed consistently; ordinary history-edit detection must remain strict.
 
-## Amp comparison and next control
-
-[Static inspection of Amp's newer public build](amp-sdk-static-analysis.md#compaction-follow-up-in-the-newer-public-build) confirms that its local SDK relay forwards all SDK events on one live query without a compaction-specific rejection. Its factory does not impose our auto-compaction disable flag. It delegates to the configured Claude executable and supplied settings, environment, arguments, and appended preset prompt; its private backend may add behavior not visible in the client.
-
-That build embeds SDK client `0.3.276`. Our client `0.3.296` now has explicit CLI controls for `2.1.296` and `2.1.300`. Haiku failed on both; Opus passed on `2.1.300`. We have not run Amp or its older client, and its actual selected CLI/backend configuration remains unknown. Borrow its SDK ownership model, not its broader settings/tool/permission exposure.
-
 ## Verified automatic-compaction follow-up
 
 These checks kept local login, Pi-only tools, `settingSources: []`, disabled project hooks, and literal Pi input unless a diagnostic explicitly changed the input mode. A scratch project PostCompact shell-hook sentinel stayed absent. No production provider or personal settings were changed.
@@ -39,7 +33,7 @@ These checks kept local login, Pi-only tools, `settingSources: []`, disabled pro
 | Haiku, client `0.3.296`, bundled CLI `2.1.296` versus explicit CLI `2.1.300` | Both failed marker recall after compact/resume. The summary remained `ACK_0`. Upgrading the CLI alone did not fix this case. |
 | Haiku, native input processing instead of literal input | Failed with the same summary. This provides no reason to weaken Pi's literal-input protection. |
 | Haiku, neutral acknowledgements instead of strict `ACK_n` replies | Failed. The summary was a 33-character acknowledgement without the marker. The exact ACK instruction is not necessary to reproduce marker loss. The workload still uses synthetic padding. |
-| Haiku, default precomputation, then preset plus default precomputation | Both failed. The safe Amp-like combination did not fix Haiku; user/project settings and SDK built-in tools remained disabled. |
+| Haiku, default precomputation, then preset plus default precomputation | Both failed. The combined settings did not fix Haiku; user/project settings and SDK built-in tools remained disabled. |
 | Direct SDK automatic compaction without the Pi bridge | Haiku failed marker recall and resume. The counterexample does not require Pi's tool-boundary adapter. |
 | Native automatic compaction with Opus 5.5 and CLI `2.1.300` | **Passed.** Native `trigger: auto`, 121,532 to 60,886 tokens, a 1,740-character marker-preserving summary, successful follow-up and completed-checkpoint resume, one tool execution, matching IDs and cumulative usage. |
 | Idle-threshold controller with Haiku and Opus | **Both passed.** It skipped compaction below a test-only 25K threshold, triggered once at about 31.5K, and skipped again after resume. Native boundaries reported about 971 tokens after compact for Haiku and 858 for Opus. Both preserved memory, one execution, IDs, usage, and hook isolation. These boundaries correctly say `trigger: manual`. |
@@ -49,7 +43,7 @@ The passing native-auto Opus run reported cumulative estimated cost `$1.2735315`
 
 ### Haiku thinking controls
 
-The inspected Amp Claude Code model selector includes Haiku 5.5, and its SDK factory passes model/effort without explicitly setting `thinking`. Our earlier failures forced thinking Off. Three new isolated runs tested that difference with SDK `0.3.296`, CLI `2.1.300`, the same 100K window, literal input, and unchanged prompts/tools.
+Our earlier failures forced thinking Off. Three new isolated runs tested that difference with SDK `0.3.296`, CLI `2.1.300`, the same 100K window, literal input, and unchanged prompts/tools.
 
 | Thinking configuration | Result |
 | --- | --- |
@@ -57,9 +51,9 @@ The inspected Amp Claude Code model selector includes Haiku 5.5, and its SDK fac
 | CLI-default thinking, Low effort | Failed the same checks with the same summary; two thinking blocks observed. Only the thinking option was left to the CLI, not the entire configuration. |
 | Adaptive thinking, High effort | Failed the same checks with the same summary; three thinking blocks observed. |
 
-All three runs completed the SDK turns successfully, executed the Pi tool once, matched tool IDs and cumulative usage, and left the project-hook sentinel absent. These are semantic memory failures, not budget stops. Thinking-block counts describe the normal assistant stream, not visibility into the internal compactor's reasoning. Explicitly disabling thinking is therefore not necessary to reproduce this counterexample. This does not establish Amp's live Haiku behavior or prove that Haiku compaction always fails.
+All three runs completed the SDK turns successfully, executed the Pi tool once, matched tool IDs and cumulative usage, and left the project-hook sentinel absent. These are semantic memory failures, not budget stops. Thinking-block counts describe the normal assistant stream, not visibility into the internal compactor's reasoning. Explicitly disabling thinking is therefore not necessary to reproduce this counterexample. This does not prove that Haiku compaction always fails.
 
-All runs are recorded in [sanitized evidence](../../experiments/claude-sdk-provider/verification-compaction.json). The automatic Opus proof used thinking Off, effort Low, and a 100K native policy window with an 84,952-token threshold. It is one synthetic Pi-agent-core run, not full Coding Agent/RPC/mobile verification, a 1M-window stress test, or evidence for Sonnet. Opus with bundled CLI `2.1.296`, High/Max effort, and Amp's older client remain untested here.
+All runs are recorded in [sanitized evidence](../../experiments/claude-sdk-provider/verification-compaction.json). The automatic Opus proof used thinking Off, effort Low, and a 100K native policy window with an 84,952-token threshold. It is one synthetic Pi-agent-core run, not full Coding Agent/RPC/mobile verification, a 1M-window stress test, or evidence for Sonnet. Opus with bundled CLI `2.1.296` and High/Max effort remain untested here.
 
 ### How to borrow the design for Pi
 
@@ -194,11 +188,11 @@ Retrieval was limited. Radius and OpenAI web search surfaced primary documentati
 
 The indexed API guidance also says custom-instruction summaries do not see earlier thinking blocks. That does not explain our lost marker: the marker was visible Pi tool output, not information present only in hidden reasoning. Our thinking controls also reproduced the failure with adaptive Low, adaptive High, and CLI-default thinking.
 
-The public material supports treating compaction as lossy and checking important retained facts. It does not establish that Haiku is categorically unsupported, that our exact failure is an acknowledged Anthropic bug, or that Amp has the same problem. No live Amp test ran because its CLI authorization remained blocked.
+The public material supports treating compaction as lossy and checking important retained facts. It does not establish that Haiku is categorically unsupported or that Anthropic has acknowledged this exact failure.
 
 For Pi, keep the existing conclusions bounded to the recorded experiments. The focused native `/compact` path passed on both models, and native automatic compaction passed in the recorded Opus configuration. Preserve the failed Haiku cases, do not enable every model globally, and do not introduce an undocumented `compactionModel` setting or a second Pi summarizer based on these reports. A change to summary instructions needs its own SDK-native control and the existing memory/resume/one-execution acceptance checks.
 
-No new live Claude/Amp experiment calls, unit tests, production configuration changes, or upstream issue posts were made for this web research. The third-party release-note articles found in search were not treated as proof of a fix because the corresponding official release entry could not be verified.
+No new live Claude experiment calls, unit tests, production configuration changes, or upstream issue posts were made for this web research. The third-party release-note articles found in search were not treated as proof of a fix because the corresponding official release entry could not be verified.
 
 ## Sources and verification limits
 

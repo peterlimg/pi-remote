@@ -30,24 +30,6 @@ The prototypes compared appearances before establishing the icon's job. They sho
 
 This is a proposed behaviour brief, not an approved visual direction. Do not draw another set of faces or change the live list from this document alone.
 
-## What the references actually teach
-
-### Grok: identity and state form one system
-
-[Grok's design team](https://x.ai/news/designing-grok-bot#presence-as-interface) frames the avatar around recognition, activity and how much detail the person needs. The same account describes a sequence: calm at rest, acknowledgement when work arrives, active movement while working, different behaviour when help is needed, and settling after completion.
-
-The important transfer is that sequence and its meaning. Bright colours and capsule eyes are one implementation, not the principle.
-
-I operated the article's interactive avatar demo through Idle, Working, Waiting, Blocked, Thinking and Done, checking the selected tab and capturing each state. It keeps a common presentation context while changing gaze, expression and form. Thinking can become dots and Blocked can become an exclamation mark. Continuity therefore does not require the same face to remain literally visible in every frame. It requires the changes to be understandable as the same agent's state.
-
-Those are observations of an illustrative public demo, not a test of real Grok work or every transition's timing. The [designer's workflow article](https://x.ai/bot/guides/designing-grok-bot-with-grok-bot) separately emphasizes tuning motion with production assets in context. That supports judging behaviour over time rather than approving a static mascot sheet.
-
-### Muse: material and expression support a consistent presence
-
-[Muse's official personal-agent site](https://muse.ai/) uses one recognisable cream/peach character, with a consistent face, material and manner. Its blue app mark is separate from that character. The [portrait](https://muse.ai/images/landing/brand/hatch.jpg) and sampled [working animation](https://muse.ai/videos/avatars/hatch_working.mp4) support those observations.
-
-The transferable principle is consistency of presence and expression. Fur, cheeks and a cream palette are stylistic choices. We have not verified Muse's full interactive task lifecycle, so it cannot supply our complete state model. It remains a plausible match for the user's Muse reference, not a confirmed identification.
-
 ## Principles for Pi Remote
 
 - **Give the icon one primary job.** Proposed job: make this session's agent feel recognisable and communicate its activity at a glance. It should not simultaneously become a job-category legend, an outcome guarantee and a decoration.
@@ -109,7 +91,5 @@ Keep the real start/end placements and include a long title and several neighbou
 ## Evidence and limits
 
 Reviewed current `web/app.js`, `src/state.mjs`, `web/icon.svg` and the prototype. The prototype currently has only working/resting samples and style/theme/motion switches; it does not enact the task lifecycle above.
-
-The first-party artwork research remains in Git history at `494e22a`. This pass additionally operated Grok's public state demo in an isolated browser and inspected six captured states. The first attempt to wait for network idle timed out; the bounded retry used DOM readiness and visible controls. No private vendor account or live task was used.
 
 No UI or implementation changed in this pass. No user study, approved design brief, phone usability validation or evidence that a particular final appearance will fit has been established.

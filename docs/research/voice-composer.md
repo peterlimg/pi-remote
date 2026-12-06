@@ -4,8 +4,6 @@ Source-checked 2026-10-20 UTC against first-party documentation, specifications,
 
 The [follow-up model survey](voice-models.md), checked 2026-10-25, broadens the candidate list beyond Whisper base/small. Its new model claims are provisional because direct original-source retrieval was blocked in that pass.
 
-The [OpenClaw implementation research](openclaw-voice.md), checked directly against pinned source on 2026-10-28, corrects an overbroad assumption: OpenClaw implements ChatGPT/Codex OAuth realtime voice and accepts compatible OAuth profiles for file transcription. Those adapters do not establish this account's access, quota, billing, or vendor approval; a separately purchased API key is not an architectural prerequisite.
-
 ## Recommendation
 
 Keep speech-to-text separate from the selected chat model and its subscription. Dictation produces a draft; sending that draft uses the existing text-message path.

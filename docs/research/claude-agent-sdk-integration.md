@@ -1,6 +1,6 @@
 # Integrating the Claude Agent SDK as a Pi model
 
-This guide covers selecting Claude SDK access in Pi's `/model` while keeping Pi's tools and extensions. It differs from Amp's separate-agent mode. A [runnable opt-in prototype](../../experiments/claude-sdk-provider/EXPERIMENT.md) verifies the restricted fresh-session path with Haiku 5.5 and Opus 5.5. It requires separate installation and does not load through Pi Remote's default extension manifest.
+This guide covers selecting Claude SDK access in Pi's `/model` while keeping Pi's tools and extensions. A [runnable opt-in prototype](../../experiments/claude-sdk-provider/EXPERIMENT.md) verifies the restricted fresh-session path with Haiku 5.5 and Opus 5.5. It requires separate installation and does not load through Pi Remote's default extension manifest.
 
 Checked against `@anthropic-ai/claude-agent-sdk` 0.3.296, its shipped `sdk.d.ts`, and installed Pi 1.1.0. See [research and live evidence](claude-agent-sdk.md) for policy, experiments, and limitations.
 
@@ -129,7 +129,7 @@ streamSimple(model, transcript, options)
 
 Real implementation must handle a complete assistant tool-call batch, not just stop on its first tool block. Multiple same-name calls with identical arguments require reliable correlation to their SDK and Pi call IDs. The shipped MCP handler's `extra` argument is typed `unknown`; do not assume it contains a documented Anthropic tool-use ID. The earlier single-call experiment avoided that mapping problem.
 
-[Static inspection of Amp's shipped adapter](amp-sdk-static-analysis.md) found that it reads `extra._meta["claudecode/toolUseId"]` and rejects calls without a string ID. The October 14 [correlation test and registered prototype](../../experiments/claude-sdk-provider/EXPERIMENT.md) verified this metadata with the pinned SDK, including identical parallel calls and reverse-order results. It remains an implementation behavior, not an established public SDK contract. Unannotated MCP handlers can be scheduled serially, so the bridge cannot wait for every handler before returning a complete batch to Pi.
+The October 14 [correlation test and registered prototype](../../experiments/claude-sdk-provider/EXPERIMENT.md) verified `extra._meta["claudecode/toolUseId"]` with the pinned SDK, including identical parallel calls and reverse-order results. It remains an implementation behavior, not an established public SDK contract. Unannotated MCP handlers can be scheduled serially, so the bridge cannot wait for every handler before returning a complete batch to Pi.
 
 A streaming-input query can span user turns. A `result` then ends the current run, not necessarily the lifetime of the input generator. The earlier experiment used string input and one live query; the registered prototype now verifies persistent input and a second user turn recovering a random marker.
 

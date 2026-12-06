@@ -8,7 +8,7 @@ Inspect the question and Returned tabs, enter a worker, then return using the he
 
 On phones, worker focus keeps a compact three-worker overview above the conversation. A short, keyboard-sized viewport also compacts the work area. The desktop keeps the work area beside the conversation.
 
-The visual direction comes from [the reference board](coordinator-visual-directions.md). The development contract lives at [the surface brief](../../.impeccable/surfaces/web-coordinator-prototype-html.md). Browser checks verify layout and isolation only; they do not establish design approval or physical iPhone behavior.
+The development contract lives at [the surface brief](../../.impeccable/surfaces/web-coordinator-prototype-html.md). Browser checks verify layout and isolation only; they do not establish design approval or physical iPhone behavior.
 
 ## Local verification
 
