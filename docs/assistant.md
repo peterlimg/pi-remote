@@ -1,6 +1,8 @@
 # Miso, the session assistant
 
-Where enabled, open the cat beside session search. Miso is a host-owned conversation that collects questions and finished replies from independent sessions. Viewed conversations do not need a check-in. Open the session title for context; answer a question using its original options. Miso cannot run shell commands, approve messages or answer on your behalf.
+The Miso toolbar button is hidden by default. To show it on a host that supports Miso, run `localStorage.setItem('pi-remote-show-miso', '1')` in the browser console on the Pi Remote page, then reload. Tap the cat beside session search. To hide the button again, run `localStorage.removeItem('pi-remote-show-miso')` and reload. This setting applies only to that browser and site.
+
+Miso is a host-owned conversation that collects questions and finished replies from independent sessions. Viewed conversations do not need a check-in. Open the session title for context; answer a question using its original options. Miso cannot run shell commands, approve messages or answer on your behalf.
 
 ## Question notifications
 

@@ -4,14 +4,14 @@ Control local [Pi](https://pi.dev) coding-agent sessions from your phone or anot
 
 Run `/pi-remote`, let it create an [opentunnel](https://opentunnel.xyz) address for your computer, and pair your phone with a 6-digit code or QR. Prefer your own relay? Deploy one on Render or your own server instead.
 
-| Session chat | Miso check-ins | Background workers |
+| Session chat | Miso check-ins (opt-in) | Background workers |
 | :---: | :---: | :---: |
 | <img src="docs/assets/chat.png" alt="Pi Remote mobile chat showing tool activity, a rendered Mermaid diagram, and the composer" width="260" /> | <img src="docs/assets/miso.png" alt="Miso session assistant showing a live question card and an editable message draft" width="260" /> | <img src="docs/assets/workers.png" alt="Workers bottom sheet showing an active coding worktree worker and a finished investigation worker" width="260" /> |
 
 ## What it does
 
 - **Multi-session phone and desktop UI.** Browse running and saved sessions, pin active threads, search transcripts, render Mermaid diagrams with zoom and pan, quote selected text, and pull up past the end of a thread to start a fresh session with the same folder and model. Tablets and desktops get a collapsible side-by-side sidebar; light and dark themes follow your device or toggle manually.
-- **Miso, the session assistant.** Tap the cat icon beside search to open [Miso](docs/assistant.md). The host watches independent sessions, batches updates, and surfaces open questions and editable message drafts in one place. Miso can inspect sessions and prepare drafts, while only your authenticated phone can answer questions or approve a send.
+- **Miso, the session assistant.** The cat button beside session search is hidden by default. [Show the Miso button](docs/assistant.md) to open the assistant. The host watches independent sessions, batches updates, and surfaces open questions and editable message drafts in one place. Miso can inspect sessions and prepare drafts, while only your authenticated phone can answer questions or approve a send.
 - **Encrypted Web Push notifications.** Add Pi Remote to your phone's Home Screen (iOS 16.4+ or desktop/Android PWA) and enable question notifications in Miso's menu. The host sends end-to-end encrypted Web Push alerts when an off-screen session waits for input, costing zero model tokens.
 - **Background workers in any session.** Every session can delegate read-only investigations or isolated Git worktree coding tasks to [background workers](docs/coordinator.md). Inspect live read-only worker logs from the **Workers** bottom sheet, review diffs in the main conversation, and integrate reviewed patches without leaving your thread.
 - **Direct voice dictation.** On live `openai-codex` models, tap the microphone beside Send for [WebRTC voice dictation](docs/voice-dictation.md). Your Mac authorizes the session with its saved Codex login, while audio and transcripts stream directly between your phone and OpenAI without crossing the host or relay.
