@@ -45,7 +45,10 @@
 html { touch-action: pan-x pan-y; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; }
 /* Scripted focus may not open iOS's keyboard, and blur hides it before the viewport grows; viewport sizes differ between Safari and home-screen apps. */
+/* Keep the target in place if iOS blurs the field between mousedown and mouseup. */
+:root[data-keyboard]:active,
 :root:has(:is(textarea, input[type=search], input[type=text], input[type=password], input:not([type])):focus) { --shell-height: min(calc(var(--viewport-full-height, 100dvh) / max(1, var(--viewport-scale, 1))), var(--viewport-height, 100dvh)); }
+:root[data-keyboard]:active,
 :root[data-keyboard]:has(:is(textarea, input[type=search], input[type=text], input[type=password], input:not([type])):focus) { --safe-bottom: 0px; }
 :root[data-rotating] :is(.shell, .shell > aside, #sidebar-toggle, #sidebar-toggle path, #sidebar-toggle::after) { transition: none !important; }
 html:has(#app:not([hidden])) { overflow: hidden; overscroll-behavior: none; }

@@ -19,6 +19,15 @@ final class PiRemoteUITests: XCTestCase {
         XCTAssertTrue(attach.waitForExistence(timeout: 5))
         return app
     }
+
+    @MainActor func testBackTapWithKeyboardOpen() {
+        let app = openAlpha()
+        app.textFields["Message"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        let back = app.buttons["Show sessions"]
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 3))
+    }
     #endif
 
     @MainActor func testQuoteInSelectionMenu() throws {
