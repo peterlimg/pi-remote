@@ -876,8 +876,13 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 #quote-preview > svg { flex-shrink: 0; }
 #quote-excerpt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #remove-quote { display: grid; place-items: center; flex: 0 0 44px; padding: 0; border-radius: 50%; color: inherit; }
-.composer textarea { display: block; width: 100%; border: 0; border-radius: 0; background: transparent; resize: none; font-size: 17px; line-height: 1.5; max-height: min(216px, calc(var(--viewport-height, 100dvh) * .3)); min-height: 44px; padding: 8px 10px; overflow-y: auto; overscroll-behavior: contain; }
+.prompt-field { display: grid; }
+.prompt-field > * { grid-area: 1 / 1; min-width: 0; font-size: 17px; line-height: 1.5; padding: 8px 10px; }
+#follow-up { color: var(--muted); pointer-events: none; user-select: none; overflow-wrap: anywhere; }
+#follow-up small { font-size: 12px; white-space: nowrap; margin-inline-start: 4px; }
+.composer textarea { display: block; width: 100%; border: 0; border-radius: 0; background: transparent; resize: none; max-height: min(216px, calc(var(--viewport-height, 100dvh) * .3)); min-height: 44px; overflow-y: auto; overscroll-behavior: contain; }
 .composer:has(.settings-picker:not([hidden])) textarea { max-height: 44px; }
+.composer textarea:has(+ #follow-up:not([hidden])) { max-height: none; }
 .composer textarea:focus { outline: 0; }
 .composer-toolbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 #fast-mode { flex: 0 0 44px; height: 44px; padding: 0; background: transparent; color: var(--muted); }

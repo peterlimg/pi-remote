@@ -24,6 +24,7 @@ test('compact composer keeps controls reachable across draft, working and offlin
     model: 'openai-codex/gpt-6.2-sol', modelName: 'GPT-6.2 Sol', thinkingLevel: 'xhigh', messages: [
       { id: 'reply', role: 'assistant', text: 'The changes are ready to review.' }
     ] };
+  const commands = [];
   let client, version = 0;
   const snapshot = () => client.send(JSON.stringify({ type: 'snapshot', sessionId: state.id, version: ++version, state }));
   await page.routeWebSocket('**/ws', ws => {
@@ -35,6 +36,7 @@ test('compact composer keeps controls reachable across draft, working and offlin
         ws.send(JSON.stringify({ type: 'sessions', sessions: [state] }));
       } else {
         if (p.op === 'watch') snapshot();
+        if (p.op === 'command') commands.push(p.command);
         ws.send(JSON.stringify({ type: 'response', id: p.id, ok: true, value: [] }));
       }
     });
@@ -123,14 +125,35 @@ test('compact composer keeps controls reachable across draft, working and offlin
   await expect(page.locator('#send')).toBeHidden();
   await expect(page.locator('#abort')).toBeVisible();
   await rowFits();
+  const prompt = page.locator('#prompt'), followUp = page.locator('#follow-up');
+  state.messages.push({ id: 'finished', role: 'assistant', stopReason: 'stop', text: 'Would you like me to review the changes?' });
+  snapshot();
+  await expect(page.locator('#transcript')).toContainText('Would you like me');
+  await expect(followUp).toBeHidden();
   state.status = 'idle'; state.model = 'anthropic/claude-sonnet-4-6'; snapshot();
   await expect(page.locator('#send')).toBeVisible();
+  await expect(followUp).toHaveText('Please review the changes. Tap Space to apply');
+  await expect(prompt).toHaveValue('');
+  await page.locator('#send').tap();
+  await page.screenshot({ path: testInfo.outputPath('composer-follow-up-mobile.png') });
+  await prompt.pressSequentially('My draft');
+  await expect(prompt).toHaveValue('My draft');
+  await expect(followUp).toBeHidden();
+  await prompt.fill('');
+  await prompt.press('Space');
+  await expect(prompt).toHaveValue('Please review the changes.');
+  await expect(followUp).toBeHidden();
+  await prompt.press('Space');
+  await expect(prompt).toHaveValue('Please review the changes. ');
+  expect(commands).toEqual([]);
+  await prompt.fill('');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await rowFits();
   await page.screenshot({ path: testInfo.outputPath('composer-desktop-dark.png') });
   state.status = 'saved'; snapshot();
   await expect(page.locator('#resume')).toBeVisible();
+  await expect(followUp).toBeHidden();
   await expect(page.getByRole('button', { name: 'Fast mode', exact: true })).toBeHidden();
   await expect(page.locator('#send')).toBeDisabled();
   await expect(page.locator('#commands')).toBeDisabled();

@@ -119,7 +119,7 @@ function resizePrompt() {
   if (!input.clientWidth) return;
   const scrollTop = input.scrollTop;
   input.style.height = 'auto';
-  input.style.height = `${input.value ? input.scrollHeight : 0}px`;
+  if (input.value) input.style.height = `${input.scrollHeight}px`;
   input.scrollTop = scrollTop;
 }
 let promptWidth = 0;
@@ -2282,6 +2282,18 @@ coordinatorSurface.addEventListener('touchend', event => {
 }, { passive: false });
 coordinatorSurface.addEventListener('touchcancel', () => releaseCoordinatorDrag(false));
 
+function suggestedFollowUp(reply) {
+  if (reply?.role !== 'assistant' || reply.stopReason !== 'stop' || !reply.text?.trim()) return '';
+  const text = reply.text.trim();
+  const offer = text.match(/(?:^|\n)(?:Would you like me to|Want me to|Should I) ([a-z][^\n?!]{1,72})\?$/i);
+  if (offer) return `Please ${offer[1]}.`;
+  if (text.endsWith('?')) return 'What do you recommend and why?';
+  if (/\b(?:tests? failed|failing tests?)\b/i.test(text)) return 'What caused the test failure?';
+  if (/\b(?:tests? passed|checks passed)\b/i.test(text)) return 'What edge cases are still untested?';
+  if (/\b(?:fixed|implemented|updated|added|changed)\b/i.test(text)) return 'How can I verify the changes?';
+  return 'What should we do next?';
+}
+
 function updateControls() {
   $('session-close').hidden = !supportsSessionClosing || !selected || !!cache.get(selected)?.creation;
   $('session-close').disabled = !connected;
@@ -2307,7 +2319,15 @@ function updateControls() {
   voice?.update();
   $('send').disabled = !live || sending.has(selected) || !!voice?.blocksSend;
   $('send').hidden = !!working && !hasDraft && !voice?.active;
-  $('prompt').placeholder = working ? 'Message Pi while it works…' : 'Type / for commands';
+  const input = $('prompt');
+  const followUp = live && state.status === 'idle' && !state.compacting && !state.creation && !outgoing &&
+    !voice?.active && !input.value && !hasDraft && ![...submissions.values()].some(item => item.sessionId === selected)
+    ? suggestedFollowUp(state.messages?.at(-1)) : '';
+  $('follow-up').hidden = !followUp;
+  $('follow-up-text').textContent = followUp;
+  if (followUp) input.setAttribute('aria-describedby', 'follow-up');
+  else input.removeAttribute('aria-describedby');
+  input.placeholder = followUp ? '' : working ? 'Message Pi while it works…' : 'Type / for commands';
   $('attach').disabled = !selected || !!state?.creation || sending.has(selected);
   $('image-files').disabled = $('attach').disabled;
   for (const button of $('attachments').querySelectorAll('button')) button.disabled = sending.has(selected);
@@ -3608,12 +3628,16 @@ for (const surface of [$('heading'), $('session-swipe')]) {
   window.addEventListener('orientationchange', handleOrientationChange);
   screen.orientation?.addEventListener?.('change', handleOrientationChange);
 }
-$('prompt').addEventListener('input', () => {
-  closePicker(); resizePrompt();
-  if (selected) drafts.set(selected, $('prompt').value);
+$('prompt').addEventListener('input', event => {
+  const input = event.currentTarget;
+  if (!$('follow-up').hidden && !event.isComposing && event.inputType === 'insertText' && event.data === ' ' && input.value === ' ') {
+    input.value = $('follow-up-text').textContent;
+  }
+  closePicker();
+  if (selected) drafts.set(selected, input.value);
   commandDismissed = false; commandIndex = 0;
   if (commandToken()?.query === '' && selected) loadCommands(selected);
-  updateControls();
+  updateControls(); resizePrompt();
 });
 $('commands').addEventListener('click', () => {
   const input = $('prompt');
