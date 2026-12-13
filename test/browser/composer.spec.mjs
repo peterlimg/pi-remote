@@ -19,6 +19,45 @@ test('focusing the message field has no tap overlay or border change', async ({ 
   }
 });
 
+test('Space ignores cached follow-ups until the reopened session refreshes', async ({ page }) => {
+  const alpha = { id: 'alpha', title: 'Alpha', cwd: '/project', status: 'idle', messages: [
+    { id: 'offer', role: 'assistant', stopReason: 'stop', text: 'Should I review the changes?' }
+  ] };
+  const beta = { id: 'beta', title: 'Beta', cwd: '/project', status: 'idle', messages: [] };
+  let refresh;
+  await page.routeWebSocket('**/ws', ws => ws.onMessage(raw => {
+    const p = JSON.parse(raw), send = packet => ws.send(JSON.stringify(packet));
+    const reply = () => send({ type: 'response', id: p.id, ok: true, value: [] });
+    if (p.type === 'auth') {
+      send({ type: 'ready' });
+      send({ type: 'sessions', sessions: [alpha, beta] });
+    } else if (p.op === 'watch') {
+      const state = p.sessionId === alpha.id ? alpha : beta;
+      const snapshot = () => { send({ type: 'snapshot', sessionId: state.id, version: 0, state }); reply(); };
+      if (state.status === 'working') refresh = snapshot;
+      else snapshot();
+    } else reply();
+  }));
+  await page.goto('/#token=browser-test-token-only-123456789012345');
+  const prompt = page.locator('#prompt'), followUp = page.locator('#follow-up');
+  await page.locator('.session[data-id=alpha]').tap();
+  await expect(followUp).toBeVisible();
+  await page.locator('#back').tap();
+  await page.locator('.session[data-id=beta]').tap();
+  await expect(page.locator('#status')).toHaveText('idle');
+  alpha.status = 'working';
+  await page.locator('#back').tap();
+  await page.locator('.session[data-id=alpha]').tap();
+  await expect.poll(() => !!refresh).toBe(true);
+  await prompt.press('Space');
+  await expect(prompt).toHaveValue(' ');
+  await prompt.fill('');
+  await expect(followUp).toBeHidden();
+  refresh();
+  await expect(page.locator('#status')).toHaveText('working');
+  await expect(followUp).toBeHidden();
+});
+
 test('compact composer keeps controls reachable across draft, working and offline states', async ({ page }, testInfo) => {
   const state = { id: 'composer', title: 'Review changes', cwd: '/project', status: 'idle',
     model: 'openai-codex/gpt-6.2-sol', modelName: 'GPT-6.2 Sol', thinkingLevel: 'xhigh', messages: [

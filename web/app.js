@@ -162,6 +162,7 @@ window.addEventListener('pageshow', onViewportResize);
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, event => event.preventDefault(), { passive: false });
 fitViewport();
 const versions = new Map();
+let sessionWatch;
 let seen = JSON.parse(localStorage.getItem('pi-remote-seen') || '{}');
 const cache = new Map(), drafts = new Map(), quoteDrafts = new Map(), imageDrafts = new Map(), pending = new Map();
 const modelLists = new Map(), newSessionProfiles = new Map();
@@ -391,6 +392,14 @@ function request(op, extra = {}) {
     transmit(socket, { op, id, ...extra });
   });
 }
+async function watchSession(id) {
+  const watch = sessionWatch = { id };
+  if (!$('follow-up').hidden) updateControls();
+  await request('watch', { sessionId: id });
+  if (sessionWatch !== watch) return;
+  watch.confirmed = true;
+  updateControls();
+}
 function transmit(ws, value) {
   const text = JSON.stringify(value);
   if (!ws.channel) { ws.send(text); return; }
@@ -463,6 +472,7 @@ $('pi-update-action').addEventListener('click', async () => {
   } catch (error) { if (socket === ws) { renderPiUpdate({ ...offer, failure: error.message }); piUpdateTimer = setTimeout(() => checkPiUpdate(ws), 5000); } }
 });
 function disconnect() {
+  sessionWatch = undefined;
   clearTimeout(piUpdateTimer); piOffer = undefined; $('pi-update').hidden = true;
   if (manualClose) updateRestartUntil = 0;
   voice?.cancel(); supportsVoice = false;
@@ -572,7 +582,7 @@ function connect() {
         void selectSession(reloadSession);
       } else if (selected && !cache.get(selected)?.creation) {
         const id = selected;
-        request('watch', { sessionId: id }).then(() => {
+        watchSession(id).then(() => {
           loadUsage(id, 'prefetch');
           if (coordinatorLog && $('coordinator-sheet').open) watchCoordinatorWorker(coordinatorLog);
         }).catch(e => notice(e.message));
@@ -585,6 +595,7 @@ function connect() {
     } else if (['workerSnapshot', 'workerPatch', 'workerNotice'].includes(packet.type)) {
       receiveCoordinatorWorker(packet);
     } else if (packet.type === 'snapshot') {
+      if (sessionWatch?.id === packet.sessionId) sessionWatch.received = true;
       versions.set(packet.sessionId, packet.version);
       cache.set(packet.sessionId, packet.state);
       if (packet.sessionId === selected) renderConversation(packet.state);
@@ -594,7 +605,7 @@ function connect() {
         if (versions.get(selected) + 1 !== packet.version || !cache.has(selected)) throw new Error('Resync');
         const state = patchState(cache.get(selected), packet.patch);
         versions.set(selected, packet.version); cache.set(selected, state); renderConversation(state);
-      } catch { request('watch', { sessionId: selected }).catch(e => notice(e.message)); }
+      } catch { watchSession(selected).catch(e => notice(e.message)); }
     } else if (packet.type === 'response') {
       // List diffs apply here, in arrival order with pushes, even if the caller gave up waiting.
       if (packet.ok && packet.value?.changes) receiveList(packet.value);
@@ -1099,6 +1110,7 @@ async function selectSession(id, keepOrder = false, fromMiso = false) {
   closePicker();
   if (selected) drafts.set(selected, $('prompt').value);
   if (selected !== id) { keepPeek(selected); clearThreadImages(); clearThreadVideos(); }
+  sessionWatch = undefined;
   selected = id; selectedSummary = sessions.find(item => item.id === id); $('prompt').value = drafts.get(id) || '';
   renderImages();
   commandDismissed = false; commandIndex = 0;
@@ -1142,7 +1154,8 @@ async function selectSession(id, keepOrder = false, fromMiso = false) {
   if (state?.creation) return;
   try {
     if (selectedSummary?.closed) await request('closeSession', { sessionId: id, closed: false });
-    await request('watch', { sessionId: id }); loadUsage(id, 'prefetch');
+    if (selected !== id) return;
+    await watchSession(id); loadUsage(id, 'prefetch');
   }
   catch (e) {
     if (selected !== id) return;
@@ -2314,7 +2327,8 @@ function updateControls() {
   $('send').disabled = !live || sending.has(selected) || !!voice?.blocksSend;
   $('send').hidden = !!working && !hasDraft && !voice?.active;
   const input = $('prompt');
-  const followUp = live && state.status === 'idle' && !state.compacting && !state.creation && !outgoing &&
+  const fresh = sessionWatch?.confirmed && sessionWatch.received && sessionWatch.id === selected;
+  const followUp = live && fresh && state.status === 'idle' && !state.compacting && !state.creation && !outgoing &&
     !voice?.active && !input.value && !hasDraft && ![...submissions.values()].some(item => item.sessionId === selected)
     ? suggestedFollowUp(state.messages?.at(-1)) : '';
   $('follow-up').hidden = !followUp;
