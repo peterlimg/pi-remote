@@ -53,7 +53,11 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     await expect(page.getByText('Loading conversation…', { exact: true })).toBeHidden();
     expect(await page.evaluate(() => window.vibrations)).toEqual([10, 10, 10]);
     await page.locator('#prompt').fill('Draft for Beta');
-    await page.getByRole('button', { name: 'Show sessions' }).click();
+    await page.getByRole('button', { name: 'Show sessions' }).tap();
+    const slidingBack = await page.locator('main').evaluate(main => main.getAnimations().some(animation =>
+      animation.effect.getKeyframes().at(-1).transform === 'translateX(100%)'));
+    expect(slidingBack).toBe(reducedMotion === 'no-preference');
+    await expect(page.locator('main')).toBeHidden();
     await page.getByRole('button', { name: /Task Beta/ }).tap();
     expect(await page.evaluate(() => window.vibrations)).toEqual([10, 10, 10, 10, 10]);
     await expect(page.locator('#transcript')).toContainText('Reply for Beta');

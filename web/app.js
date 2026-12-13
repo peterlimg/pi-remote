@@ -191,7 +191,7 @@ let videoCache = token ? new VideoCache(JSON.stringify([token, key])) : undefine
 const nativePull = window.webkit?.messageHandlers?.piRemotePull;
 const standalone = !!nativePull || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 let loginLinkError = '', homeScreenLogin = false, homeScreenTimer;
-let swipeTimer, trackingSwipe = false, openingAnimation, pendingSwipeRender;
+let swipeTimer, trackingSwipe = false, navigationAnimation, pendingSwipeRender;
 let switchOrder, switchOrigin, headingGesture, headingSwitching = false, headingNudged = false, lastHeadingTap = 0;
 const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const reasoningLevels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
@@ -1116,12 +1116,12 @@ async function selectSession(id, keepOrder = false, fromMiso = false) {
   if (entering) {
     $('app').classList.add('opening'); $('sidebar').inert = true;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    openingAnimation = document.querySelector('main').animate(reduced
+    navigationAnimation = document.querySelector('main').animate(reduced
       ? [{ opacity: .6 }, { opacity: 1 }]
       : [{ transform: 'translateX(100%)' }, { transform: 'none' }],
     { duration: reduced ? 120 : 360, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
-    openingAnimation.onfinish = () => {
-      openingAnimation = undefined;
+    navigationAnimation.onfinish = () => {
+      navigationAnimation = undefined;
       $('app').classList.remove('opening'); renderSidebarToggle();
     };
   }
@@ -3105,10 +3105,11 @@ $('project-close').addEventListener('click', () => $('project-picker').close());
 $('project-picker').addEventListener('click', event => { if (event.target === $('project-picker')) $('project-picker').close(); });
 function resetSwipe() {
   clearTimeout(swipeTimer);
-  openingAnimation?.cancel(); openingAnimation = undefined;
+  navigationAnimation?.cancel(); navigationAnimation = undefined;
   trackingSwipe = false;
   const main = document.querySelector('main');
   main.style.transition = main.style.transform = '';
+  main.inert = false;
   $('app').classList.remove('swiping', 'opening', 'to-miso'); renderSidebarToggle();
   const render = pendingSwipeRender; pendingSwipeRender = undefined; render?.();
 }
@@ -3177,21 +3178,32 @@ $('app').addEventListener('touchstart', event => {
   }, { signal });
   event.target.addEventListener('touchcancel', resetSidebarSwipe, { signal });
 }, { passive: true });
+function returnToSessions() {
+  const app = $('app'), main = document.querySelector('main');
+  if (app.classList.contains('viewing') && !sidebarLayout.matches && !reducedMotion()) {
+    app.classList.add('swiping');
+    main.inert = $('sidebar').inert = true;
+    navigationAnimation = main.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }],
+      { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    navigationAnimation.onfinish = resetSwipe;
+  }
+  app.classList.remove('viewing'); misoReturn = false;
+  if (sidebarLayout.matches) setSidebarCollapsed(false);
+  reportViewing();
+}
 $('back').addEventListener('click', () => {
   voice?.cancel();
   haptic(); resetSwipe();
   if (backToMiso()) return;
   if (history.state?.session) history.back();
-  else { $('app').classList.remove('viewing'); misoReturn = false; reportViewing(); }
+  else returnToSessions();
 });
 window.addEventListener('popstate', () => {
   voice?.cancel();
   if (skipPop) { skipPop = false; return; }
   resetSwipe(); closePicker(); dismissSessionPull(); $('nearby-sessions').hidePopover();
   if (misoReturn && history.state?.session && selected !== assistantId) { void selectSession(assistantId); return; }
-  $('app').classList.remove('viewing'); misoReturn = false;
-  if (sidebarLayout.matches) setSidebarCollapsed(false);
-  reportViewing();
+  returnToSessions();
 });
 // Swiping the title steps through the session list's order. The order freezes while switching this way,
 // since a prompt would otherwise move the session to the top and swiping back would skip past it.

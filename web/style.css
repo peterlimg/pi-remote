@@ -1083,7 +1083,7 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
   /* Swiping back to Miso shows Miso's frozen copy instead of the session list. */
   .shell.viewing.to-miso aside { visibility: hidden; }
   .shell.to-miso > .miso-backdrop { display: block; grid-area: 1 / 1; }
-  .shell.viewing main { --conversation-header-height: 60px; display: flex; padding-top: env(safe-area-inset-top); background: var(--bg); }
+  .shell:is(.viewing, .swiping) main { --conversation-header-height: 60px; display: flex; padding-top: env(safe-area-inset-top); background: var(--bg); }
   .shell:is(.swiping, .opening) main { box-shadow: -8px 0 24px rgb(0 0 0 / .2); }
   .shell { --thread-gutter: 16px; }
   .shell.viewing:not(.opening) .swipe-haptic-edge { display: block; }
