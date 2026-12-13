@@ -2283,15 +2283,9 @@ coordinatorSurface.addEventListener('touchend', event => {
 coordinatorSurface.addEventListener('touchcancel', () => releaseCoordinatorDrag(false));
 
 function suggestedFollowUp(reply) {
-  if (reply?.role !== 'assistant' || reply.stopReason !== 'stop' || !reply.text?.trim()) return '';
-  const text = reply.text.trim();
-  const offer = text.match(/(?:^|\n)(?:Would you like me to|Want me to|Should I) ([a-z][^\n?!]{1,72})\?$/i);
-  if (offer) return `Please ${offer[1]}.`;
-  if (text.endsWith('?')) return 'What do you recommend and why?';
-  if (/\b(?:tests? failed|failing tests?)\b/i.test(text)) return 'What caused the test failure?';
-  if (/\b(?:tests? passed|checks passed)\b/i.test(text)) return 'What edge cases are still untested?';
-  if (/\b(?:fixed|implemented|updated|added|changed)\b/i.test(text)) return 'How can I verify the changes?';
-  return 'What should we do next?';
+  if (reply?.role !== 'assistant' || reply.stopReason !== 'stop' || reply.truncated) return '';
+  const offer = reply.text?.trim().match(/(?:^|\n)(?:Would you like me to|Want me to|Should I) ([a-z][^\r\n?!]{1,72})\?$/i);
+  return offer && !/\bor\b/i.test(offer[1]) ? `Please ${offer[1]}.` : '';
 }
 
 function updateControls() {

@@ -185,7 +185,7 @@ try {
     await until(() => existsSync(progressRequest), 25000);
     const request = readFileSync(progressRequest, 'utf8');
     for (const phrase of ['before the first tool call', 'every few tool calls', 'before long commands',
-      'Do not expose private reasoning', 'Check the composer focus styles.']) {
+      'Do not expose private reasoning', 'Normally finish without a follow-up', 'Would you like me to', 'Check the composer focus styles.']) {
       assert.ok(request.includes(phrase), 'Real Pi provider request must include: ' + phrase);
     }
     await until(() => worker.pending.size === 0);

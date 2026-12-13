@@ -69,7 +69,8 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
     let guidance = [
       'The user is reading Pi Remote on a phone. For tasks needing tools, write one short, plain-language sentence in assistant text before the first tool call. Say what you will check or do.',
       'During multi-step work, write a brief result or next-step update every few tool calls and before long commands such as tests. Do not wait for all tool work to finish before writing to the user.',
-      'Keep progress updates to one short sentence. Do not expose private reasoning, dump commands, invent progress, or claim success before verification.'
+      'Keep progress updates to one short sentence. Do not expose private reasoning, dump commands, invent progress, or claim success before verification.',
+      'Normally finish without a follow-up. If one specific next action is clearly useful and the user has not already requested it, you may end an English reply with "Would you like me to <action>?" on its own line. Keep the action under 70 characters. Pi Remote offers it as an editable draft. Never use this for approvals or choices.'
     ].join('\n');
     if (context.model?.provider === 'claude-sdk') {
       const branch = context.sessionManager.getBranch();

@@ -22,7 +22,7 @@ test('focusing the message field has no tap overlay or border change', async ({ 
 test('compact composer keeps controls reachable across draft, working and offline states', async ({ page }, testInfo) => {
   const state = { id: 'composer', title: 'Review changes', cwd: '/project', status: 'idle',
     model: 'openai-codex/gpt-6.2-sol', modelName: 'GPT-6.2 Sol', thinkingLevel: 'xhigh', messages: [
-      { id: 'reply', role: 'assistant', text: 'The changes are ready to review.' }
+      { id: 'reply', role: 'assistant', stopReason: 'stop', text: 'Fixed the issue. All tests passed.' }
     ] };
   const commands = [];
   let client, version = 0;
@@ -50,6 +50,7 @@ test('compact composer keeps controls reachable across draft, working and offlin
   await expect(page.locator('#reasoning-control')).toHaveAttribute('title', 'Change reasoning effort: Extra high');
   await expect(page.locator('#reasoning-control')).toBeVisible();
   await expect(page.locator('#prompt')).toHaveAttribute('placeholder', 'Type / for commands');
+  await expect(page.locator('#follow-up')).toBeHidden();
   await expect(page.locator('#abort')).toBeHidden();
   await expect(page.locator('#commands')).toBeEnabled();
   const rowFits = async () => {
@@ -132,7 +133,8 @@ test('compact composer keeps controls reachable across draft, working and offlin
   await expect(followUp).toBeHidden();
   state.status = 'idle'; state.model = 'anthropic/claude-sonnet-4-6'; snapshot();
   await expect(page.locator('#send')).toBeVisible();
-  await expect(followUp).toHaveText('Please review the changes. Tap Space to apply');
+  await expect(followUp).toHaveText('Please review the changes. Space to insert');
+  await expect(followUp.locator('kbd')).toBeVisible();
   await expect(prompt).toHaveValue('');
   await page.locator('#send').tap();
   await page.screenshot({ path: testInfo.outputPath('composer-follow-up-mobile.png') });
@@ -151,6 +153,10 @@ test('compact composer keeps controls reachable across draft, working and offlin
   await page.emulateMedia({ colorScheme: 'dark' });
   await rowFits();
   await page.screenshot({ path: testInfo.outputPath('composer-desktop-dark.png') });
+  state.messages.push({ id: 'choice', role: 'assistant', stopReason: 'stop', text: 'Should I review the changes or run the tests?' });
+  snapshot();
+  await expect(followUp).toBeHidden();
+  state.messages.pop();
   state.status = 'saved'; snapshot();
   await expect(page.locator('#resume')).toBeVisible();
   await expect(followUp).toBeHidden();
