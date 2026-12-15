@@ -58,8 +58,6 @@ const sessionKinds = {
     '<g class="character-cloud-puff"><circle class="bot-body" cx="5" cy="20" r="4"/></g><g class="character-cloud-puff character-cloud-puff-right"><circle class="bot-body" cx="27" cy="21" r="3.5"/></g>'],
   moss: ['Moss', '<path d="M3 20Q2 9 8 8Q13 6 16 12Q19 6 24 8Q30 9 29 20Q32 30 16 30Q0 30 3 20Z"/>', [[10, 15.5], [22, 15.5]],
     '<g class="character-frog-foot"><ellipse class="bot-body" cx="6" cy="29.5" rx="4" ry="2"/></g><g class="character-frog-foot character-frog-foot-right"><ellipse class="bot-body" cx="26" cy="29.5" rx="4" ry="2"/></g>'],
-  jelly: ['Jelly', '<path d="M4 20C4 10 8 4 16 4s12 6 12 16Q22 23 16 21Q10 23 4 20Z"/>', [[12, 15], [20, 15]],
-    '<path class="character-tentacle" d="M9 19v5q-4 4 0 7"/><path class="character-tentacle character-tentacle-middle" d="M16 20v6q4 2 0 5"/><path class="character-tentacle character-tentacle-right" d="M23 19v6q-4 2 0 6"/>'],
   nim: ['Nim', '<ellipse cx="16" cy="19" rx="8" ry="10"/>', [[12.5, 18], [19.5, 18]],
     '<g class="character-wing"><path class="bot-accent" d="M10 18C2 10-1 13 2 21c-3 5 2 8 8 3Z"/></g><g class="character-wing character-wing-right"><path class="bot-accent" d="M22 18c8-8 11-5 8 3 3 5-2 8-8 3Z"/></g><path class="bot-stalk" d="m13 10-2-5m8 5 2-5"/>'],
   zig: ['Zig', '<path d="M16 5q2 0 4 4l8 15q2 5-3 5H7q-5 0-3-5l8-15q2-4 4-4Z"/>', [[12, 21], [20, 21]],
@@ -79,7 +77,7 @@ const sessionKinds = {
   general: ['Session', '<rect x="5" y="7" width="22" height="21" rx="8"/>', [[12, 17], [20, 17]], ''],
 };
 
-const personalityKinds = ['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'miso', 'puff', 'moss', 'jelly', 'nim', 'zig', 'stella', 'luna', 'sol', 'orbit', 'comet', 'vega'];
+const personalityKinds = ['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'miso', 'puff', 'moss', 'nim', 'zig', 'stella', 'luna', 'sol', 'orbit', 'comet', 'vega'];
 const sessionCharacters = [...new Set(['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'idea', 'fix', 'build', 'notes', 'ship', ...personalityKinds])];
 
 export function botSvg(kind, mood, size, unread = mood === 'unread') {
@@ -187,7 +185,7 @@ export function createAvatarController({ getAssistantId, getSelected, getSelecte
   function sessionKind(item) {
     if (item.id === getAssistantId()) return { type: 'miso', label: 'Miso', id: item.id };
     let choice = sessionIcons.get(item.id);
-    if (!choice || choice.type === 'none') {
+    if (!choice || choice.type === 'none' || choice.type === 'jelly') {
       choice = { type: sessionCharacters[Math.floor(Math.random() * sessionCharacters.length)] };
       sessionIcons.set(item.id, choice);
       localStorage.setItem('pi-remote-session-icons', JSON.stringify([...sessionIcons]));

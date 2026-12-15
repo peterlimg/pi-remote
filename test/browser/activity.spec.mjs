@@ -5,7 +5,7 @@ test('activity follows the selected agent through streaming, tools, waiting, com
     { id: 'user', role: 'user', text: 'Check how to fix the slow runs.' },
     { id: 'reply', role: 'assistant', text: 'I’ll check the timings from the last three runs.' }
   ] };
-  await page.addInitScript(() => localStorage.setItem('pi-remote-session-icons', JSON.stringify([['active', { type: 'idea' }], ['other', { type: 'jelly' }]])));
+  await page.addInitScript(() => localStorage.setItem('pi-remote-session-icons', JSON.stringify([['active', { type: 'idea' }], ['other', { type: 'wisp' }]])));
   const other = { id: 'other', title: 'Another session', cwd: '/project', status: 'idle', messages: [] };
   let client, version = 0;
   const snapshot = (value = state) => client.send(JSON.stringify({ type: 'snapshot', sessionId: value.id, version: ++version, state: value }));
@@ -90,11 +90,13 @@ test('activity follows the selected agent through streaming, tools, waiting, com
   await page.setViewportSize({ width: 320, height: 380 });
   await checkPosition();
   await page.locator('#back').press('Enter');
+  await expect(page.locator('main')).toBeHidden();
   await page.getByRole('button', { name: /Another session/ }).press('Enter');
   await expect(activity).toBeHidden();
   other.status = 'working'; snapshot(other);
-  await expect(icon).toHaveAttribute('data-kind', 'jelly');
+  await expect(icon).toHaveAttribute('data-kind', 'wisp');
   await page.locator('#back').press('Enter');
+  await expect(page.locator('main')).toBeHidden();
   await page.getByRole('button', { name: /Review changes/ }).press('Enter');
   await expect(activity).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });

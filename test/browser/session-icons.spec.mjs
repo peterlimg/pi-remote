@@ -17,7 +17,6 @@ test('approved characters have readable theme-aware colours and working motion i
     miso: [[201, 116, 0], [255, 159, 0]],
     puff: [[136, 136, 136], [245, 245, 245]],
     moss: [[0, 155, 87], [0, 200, 117]],
-    jelly: [[0, 153, 138], [0, 185, 164]],
     nim: [[255, 35, 69], [255, 35, 69]],
     zig: [[146, 84, 255], [146, 84, 255]],
     stella: [[201, 116, 0], [255, 159, 0]],
@@ -48,7 +47,7 @@ test('approved characters have readable theme-aware colours and working motion i
     await page.goto('/#token=browser-test-token-only-123456789012345');
     await expect(page.locator('#sessions .session').first()).toBeVisible();
     await page.locator('#sessions .session').last().scrollIntoViewIfNeeded();
-    await expect(page.locator('#sessions .session')).toHaveCount(23);
+    await expect(page.locator('#sessions .session')).toHaveCount(22);
     for (const [kind, colours] of Object.entries(samples)) {
       const bot = page.locator(`#sessions [data-id=${kind}] .session-icon.bot`);
       await expect(bot).toHaveAttribute('data-kind', kind);
@@ -106,6 +105,7 @@ test('characters are randomly assigned once and persist until manually changed',
   const states = Array.from({ length: 18 }, (_, index) => ({ id: 'identity-' + index, title: 'Review the same task', status: 'idle', cwd: '/projects/demo', updatedAt: Date.now() - index * 1000, messages: [] }));
   await page.addInitScript(() => {
     let draw = localStorage.getItem('pi-remote-session-icons') ? 1 : 0;
+    if (!draw) localStorage.setItem('pi-remote-session-icons', JSON.stringify([['identity-0', { type: 'jelly' }]]));
     Math.random = () => [.99999, 0, .5][draw++ % 3];
   });
   let client;
@@ -126,7 +126,6 @@ test('characters are randomly assigned once and persist until manually changed',
   const assignments = () => page.locator('#sessions .session').evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.dataset.id, node.querySelector('.bot').dataset.kind])));
   const stored = () => page.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]').map(([id, choice]) => [id, choice.type])));
   const original = await assignments();
-  // Controlled entropy samples the first, middle and last entries of the full 23-character pool.
   expect(states.map(({ id }) => original[id])).toEqual(states.map((_, index) => ['vega', 'pip', 'miso'][index % 3]));
   expect(await stored()).toEqual(original);
   states.forEach((state, index) => { state.title = index % 2 ? 'Deploy a different task' : 'Write a new draft'; });
@@ -247,9 +246,9 @@ test('32px bots stay aligned across session states and preserve icon and emoji c
   // Centre the card below the session header; the current bot is pressed and plays its job.
   const card = await page.locator('.icon-sheet').boundingBox(), overlay = await picker.boundingBox();
   expect(Math.abs(card.y + card.height / 2 - overlay.y - overlay.height / 2)).toBeLessThan(2);
-  await expect(picker.getByRole('button', { name: /Automatic|None/ })).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: /Automatic|None|Jelly/ })).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Review', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(picker.locator('#session-kind-options > button:not([hidden])')).toHaveCount(24);
+  await expect(picker.locator('#session-kind-options > button:not([hidden])')).toHaveCount(23);
   await expect(picker.locator('[aria-pressed=true] .bot')).toHaveAttribute('data-mood', 'working');
   await expect(picker.locator('[aria-pressed=true] svg')).toHaveAttribute('width', '44');
   await picker.getByRole('button', { name: 'Fix', exact: true }).click();
@@ -267,12 +266,12 @@ test('32px bots stay aligned across session states and preserve icon and emoji c
 
   await openSettings(normal);
   await expect(picker.getByRole('button', { name: 'Mochi', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(picker.locator('#session-kind-options > button:not([hidden])')).toHaveCount(23);
+  await expect(picker.locator('#session-kind-options > button:not([hidden])')).toHaveCount(22);
   // The header shows the kind next to the project, and follows a new choice straight away.
   await expect(page.locator('#project-name')).toHaveText('pi-remote');
   await expect(page.locator('#title-kind').getByRole('img', { name: 'Mochi', exact: true })).toBeVisible();
   await page.locator('.conversation-header').screenshot({ path: testInfo.outputPath('header-kind.png') });
-  for (const [name, motion] of [['Pip', 'pip'], ['Sprout', 'sprout'], ['Bun', 'bun'], ['Mochi', 'mochi'], ['Pebble', 'pebble'], ['Wisp', 'wisp'], ['Miso', 'miso'], ['Puff', 'puff'], ['Moss', 'moss'], ['Jelly', 'jelly'], ['Nim', 'nim'], ['Zig', 'zig'], ['Stella', 'stella'], ['Luna', 'luna'], ['Sol', 'sol'], ['Orbit', 'orbit'], ['Comet', 'comet'], ['Vega', 'vega']]) {
+  for (const [name, motion] of [['Pip', 'pip'], ['Sprout', 'sprout'], ['Bun', 'bun'], ['Mochi', 'mochi'], ['Pebble', 'pebble'], ['Wisp', 'wisp'], ['Miso', 'miso'], ['Puff', 'puff'], ['Moss', 'moss'], ['Nim', 'nim'], ['Zig', 'zig'], ['Stella', 'stella'], ['Luna', 'luna'], ['Sol', 'sol'], ['Orbit', 'orbit'], ['Comet', 'comet'], ['Vega', 'vega']]) {
     const button = picker.getByRole('button', { name, exact: true });
     await button.click();
     await expect(button.locator('.bot')).toHaveClass(/personality-bot/);
