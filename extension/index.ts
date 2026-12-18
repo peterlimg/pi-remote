@@ -5,7 +5,7 @@ import { loadConfig, dataDir, send, parseObject, saveConnection } from '../src/c
 import { acquireSessionLock, sessionKey } from '../src/locks.mjs';
 import { registerSessionCoordinator } from './session-coordinator.mjs';
 import { branchMessages, lastPromptTime, omittedMessages, usageTotals, EXTENSION_INPUT, takeText } from '../src/catalog.mjs';
-import { initialState, applyEvent, noteExtensionInput } from '../src/state.mjs';
+import { initialState, applyEvent, applyUsageStatus, noteExtensionInput } from '../src/state.mjs';
 import { sessionTitle, registerSessionTitles } from '../src/session-title.mjs';
 import { CommandJournal, validateCommand, commandList, modelList } from '../src/commands.mjs';
 import { ensureHost, stopHost, hostStatus, handoffSession } from '../src/control.mjs';
@@ -217,7 +217,9 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
     if (value) connect(generation);
     context.ui.setStatus('pi-remote', value ? 'remote connecting' : 'remote off');
   };
+  let restoreStatus: (() => void) | undefined;
   const cleanup = () => {
+    restoreStatus?.(); restoreStatus = undefined;
     remoteInputs.length = 0;
     stopped = true; enabled = false; generation++;
     clearTimeout(retry); clearTimeout(flush); flush = undefined;
@@ -248,6 +250,17 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
       state = initialState({ id, file, piSessionId: ctx.sessionManager.getSessionId(),
         cwd: ctx.cwd, title: pi.getSessionName?.() || 'Pi · ' + ctx.cwd.split('/').pop(), instanceId });
       state.supportsImages = true;
+      // Terminal Pi shares the UI context but has no status event like RPC.
+      if (ctx.hasUI && pi.getCommands?.().some((command: any) => command.name === 'fast')) {
+        const ui = ctx.ui, setStatus = ui.setStatus, session = state;
+        const mirror = (key: string, text?: string) => {
+          setStatus.call(ui, key, text);
+          if (key === 'usage' && state === session && applyUsageStatus(session, text)) publish();
+        };
+        if (Reflect.set(ui, 'setStatus', mirror)) {
+          restoreStatus = () => { if (ui.setStatus === mirror) ui.setStatus = setStatus; };
+        }
+      }
       resetHistory(); enabled = true; connect(generation);
       ctx.ui.setStatus('pi-remote', 'remote connecting');
       // Users who never open /pi-remote still learn that their relay needs a redeploy, once per Pi start.

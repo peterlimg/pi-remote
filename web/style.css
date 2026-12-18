@@ -886,9 +886,6 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 .composer textarea:has(+ #follow-up:not([hidden])) { max-height: none; }
 .composer textarea:focus { outline: 0; }
 .composer-toolbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
-#fast-mode { flex: 0 0 44px; height: 44px; padding: 0; background: transparent; color: var(--muted); }
-#fast-mode[aria-pressed=true] { color: var(--accent); }
-#fast-mode[aria-pressed=true] svg { fill: currentColor; }
 .composer-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
 @container (max-width: 375px) {
   .composer-toolbar:has(#fast-mode:not([hidden])):has(#voice-record:not([hidden])) {
@@ -923,9 +920,13 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 #usage-meter[data-level=error] { color: var(--error); }
 #usage-meter[aria-expanded=true] { background-color: var(--glass-fill); }
 /* Keep 44px tap targets around the smaller 32px circles. */
-.composer-toolbar #attach, .composer-actions #commands, .composer-actions #send, .composer-actions #abort { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 6px solid transparent; border-radius: 50%; background-clip: padding-box; }
-.composer-toolbar #attach, .composer-actions #commands, .composer-actions #abort { background-color: var(--glass-fill); color: var(--text); }
-.composer-toolbar #attach svg, .composer-actions svg { width: 18px; height: 18px; }
+.composer-toolbar :is(#attach, #fast-mode), .composer-actions #commands, .composer-actions #send, .composer-actions #abort { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 6px solid transparent; border-radius: 50%; background-clip: padding-box; }
+.composer-toolbar :is(#attach, #fast-mode), .composer-actions #commands, .composer-actions #abort { background-color: var(--glass-fill); color: var(--text); }
+.composer-toolbar :is(#attach, #fast-mode) svg, .composer-actions svg { width: 18px; height: 18px; }
+#fast-mode[aria-pressed=true] { background-color: var(--accent); color: var(--bg); }
+#fast-mode[aria-pressed=true] svg { fill: currentColor; }
+#fast-mode[aria-pressed=mixed] { position: relative; color: var(--muted); }
+#fast-mode[aria-pressed=mixed]::after { content: "?"; position: absolute; top: 0; right: 1px; font-size: 11px; }
 .composer-settings { display: flex; align-items: center; min-width: 0; background: var(--glass-fill); border-radius: 22px; }
 .composer-settings:has(#model[hidden]):has(#reasoning-control[hidden]) { display: none; }
 .composer-settings .setting-control { position: relative; min-width: 44px; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 10px 12px; background: transparent; color: var(--text); font-size: 13px; font-weight: 400; text-align: left; border-radius: 22px; }

@@ -2369,10 +2369,10 @@ function updateControls() {
   if (settingsPicker && !live && settingsPicker.kind !== 'usage') closePicker();
   renderUsageMeter();
   if (settingsPicker?.kind === 'usage') renderUsagePanel();
-  const fast = $('fast-mode'), enabled = state?.fastMode === true;
+  const fast = $('fast-mode'), enabled = state?.fastMode;
   fast.hidden = !live || !(enabled || state.model?.startsWith('openai-codex/') && commandCatalog.get(selected)?.commands?.some(c => c.name === 'fast'));
-  fast.setAttribute('aria-pressed', String(enabled));
-  fast.title = enabled ? 'Disable fast mode' : 'Enable fast mode';
+  fast.setAttribute('aria-pressed', String(enabled ?? 'mixed'));
+  fast.title = enabled == null ? 'Toggle fast mode (status unknown)' : enabled ? 'Disable fast mode' : 'Enable fast mode';
   fast.disabled = changingFastMode.has(selected);
   $('resume').hidden = state?.creation ? state.creation.pending : !state || !['saved', 'disconnected'].includes(state.status);
   $('resume').textContent = state?.creation ? 'Try starting again' : 'Resume session';

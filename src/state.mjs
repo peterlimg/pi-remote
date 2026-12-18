@@ -40,14 +40,17 @@ export function initialState(meta, messages = []) {
   for (const message of state.messages) noteTaskTiming(message, task);
   return refreshStatus(state);
 }
+export function applyUsageStatus(state, text) {
+  const status = stripVTControlCharacters(text || '');
+  const fastMode = status.startsWith('codex (Fast unknown)') ? undefined : /^codex fast(?:\s|$)/u.test(status);
+  if (state.fastMode === fastMode) return false;
+  state.fastMode = fastMode;
+  state.revision++;
+  return true;
+}
 export function applyEvent(state, event) {
   if (event.type === 'extension_ui_request') {
-    // Status refreshes are not conversation activity. pi-usage only labels
-    // the status "codex fast" when fast routing is effective.
-    if (event.method === 'setStatus' && event.statusKey === 'usage') {
-      state.fastMode = /^codex fast(?:\s|$)/u.test(stripVTControlCharacters(event.statusText || ''));
-      state.revision++;
-    }
+    if (event.method === 'setStatus' && event.statusKey === 'usage') applyUsageStatus(state, event.statusText);
     if (event.method === 'setStatus' && event.statusKey === EXTENSION_INPUT && event.statusText) noteExtensionInput(state, event.statusText);
     return refreshStatus(state);
   }

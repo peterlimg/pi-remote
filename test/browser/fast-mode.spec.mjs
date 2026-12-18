@@ -20,7 +20,12 @@ test('fast mode button toggles worker status without sending the draft and survi
     await page.goto(`http://127.0.0.1:${host.http.address().port}/#token=${config.clientToken}`);
     await page.locator('#sessions button.session').click();
     const icon = page.getByRole('button', { name: 'Fast mode', exact: true });
-    await expect(icon).toHaveAttribute('aria-pressed', 'false');
+    await expect(icon).toHaveAttribute('aria-pressed', 'mixed');
+    await expect(icon).toHaveAttribute('title', /unknown/);
+    const center = async locator => locator.evaluate(node => {
+      const r = node.getBoundingClientRect(); return r.y + r.height / 2;
+    });
+    expect(await center(icon.locator('svg'))).toBeCloseTo(await center(page.locator('#attach svg')), 0);
     await page.locator('#prompt').fill('Unsent draft');
     await icon.tap();
     await expect(page.locator('#prompt')).toHaveValue('Unsent draft');

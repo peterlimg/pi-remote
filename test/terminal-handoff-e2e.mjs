@@ -25,6 +25,8 @@ export default function(pi) {
     pi.appendEntry('handoff-proof', { pid: process.pid });
     return { action: 'handled' };
   });
+  pi.on('session_start', (_event, ctx) => ctx.ui.setStatus('usage', 'codex fast 80%'));
+  pi.registerCommand('fast', { handler: async (_args, ctx) => ctx.ui.setStatus('usage', 'codex 80%') });
   pi.registerCommand('hold-handoff', { handler: async () => {
     writeFileSync(${JSON.stringify(holding)}, 'holding');
     while (!existsSync(${JSON.stringify(release)})) await delay(20);
@@ -87,6 +89,10 @@ try {
   await until(() => host.service.live.get(id)?.socket);
   assert.equal(worker.closed, true, 'The old writer must exit before the Mac owns the session');
   assert.equal(host.service.managedSessions.length, 0);
+  assert.equal(host.service.read(id).fastMode, true, 'The terminal reported codex fast at startup');
+  assert.equal((await client.request('command', { sessionId: id, command: { type: 'prompt', text: '/fast' } })).value.ok, true);
+  await until(() => host.service.read(id).fastMode === false);
+  assert(terminal.messages.some(message => message.statusKey === 'usage' && message.statusText === 'codex 80%'));
   terminal.child.stdin.write(JSON.stringify({ id: 'local', type: 'prompt', message: 'handoff proof' }) + '\n');
   await until(() => existsSync(proof));
   assert.equal(JSON.parse(readFileSync(proof, 'utf8')).pid, terminal.child.pid, 'Local input must not be swallowed');
@@ -126,6 +132,7 @@ try {
   assert.equal(switched.data.cancelled, false);
   assert.equal(owner().pid, switching.child.pid, 'Mac session switching must also transfer the phone worker lock');
   await until(() => host.service.live.get(id)?.socket && host.service.live.get(id).owner.pid === switching.child.pid);
+  assert.equal(host.service.read(id).fastMode, true, 'A session switch must mirror the new terminal status');
   assert(readFileSync(file, 'utf8').startsWith(original), 'Handoff must preserve session history');
   console.log('PASS: real Pi startup and session-switch handoff, local input, phone commands, busy refusal/retry, exclusive ownership, authentication and history preservation. No model calls.');
 } finally {
