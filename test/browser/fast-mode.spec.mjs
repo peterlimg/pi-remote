@@ -20,9 +20,10 @@ test('fast mode button toggles worker status without sending the draft and survi
     await page.goto(`http://127.0.0.1:${host.http.address().port}/#token=${config.clientToken}`);
     await page.locator('#sessions button.session').click();
     const icon = page.getByRole('button', { name: 'Fast mode', exact: true });
-    await expect(page.locator('#fast-mode')).toHaveAttribute('aria-pressed', 'mixed');
-    await expect(icon).toBeHidden();
-    await host.service.command(id, randomUUID(), { type: 'prompt', text: '/fast' });
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveAttribute('aria-pressed', 'mixed');
+    await expect(icon).toHaveAttribute('title', /unknown/);
+    await icon.tap();
     await expect(icon).toHaveAttribute('aria-pressed', 'true');
     await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(icon.locator('svg')).toHaveCSS('width', '16px');
