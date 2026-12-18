@@ -5,7 +5,7 @@ import { loadConfig, dataDir, send, parseObject, saveConnection } from '../src/c
 import { acquireSessionLock, sessionKey } from '../src/locks.mjs';
 import { registerSessionCoordinator } from './session-coordinator.mjs';
 import { branchMessages, lastPromptTime, omittedMessages, usageTotals, EXTENSION_INPUT, takeText } from '../src/catalog.mjs';
-import { initialState, applyEvent, applyUsageStatus, noteExtensionInput } from '../src/state.mjs';
+import { initialState, applyEvent, noteExtensionInput } from '../src/state.mjs';
 import { sessionTitle, registerSessionTitles } from '../src/session-title.mjs';
 import { CommandJournal, validateCommand, commandList, modelList } from '../src/commands.mjs';
 import { ensureHost, stopHost, hostStatus, handoffSession } from '../src/control.mjs';
@@ -255,7 +255,10 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
         const ui = ctx.ui, setStatus = ui.setStatus, session = state;
         const mirror = (key: string, text?: string) => {
           setStatus.call(ui, key, text);
-          if (key === 'usage' && state === session && applyUsageStatus(session, text)) publish();
+          if (key !== 'usage' || state !== session) return;
+          const previous = session.fastMode;
+          applyEvent(session, { type: 'extension_ui_request', method: 'setStatus', statusKey: key, statusText: text });
+          if (session.fastMode !== previous) publish();
         };
         if (Reflect.set(ui, 'setStatus', mirror)) {
           restoreStatus = () => { if (ui.setStatus === mirror) ui.setStatus = setStatus; };
