@@ -274,6 +274,13 @@ test('compact same-project sessions show tasks and aligned bots without overflow
   await expect(login.locator('.session-preview')).toHaveCount(0);
 });
 
+test('iPad sidebar keeps the search close button round', async ({ page }) => {
+  await page.setViewportSize({ width: 744, height: 1133 });
+  await page.goto('/#token=browser-test-token-only-123456789012345');
+  await page.getByRole('button', { name: 'Search sessions', exact: true }).tap();
+  expect(await page.locator('#search-close').boundingBox()).toMatchObject({ width: 44, height: 44 });
+});
+
 test('closing search clears the filter before the keyboard moves the close button', async ({ page }) => {
   await page.goto('/#token=browser-test-token-only-123456789012345');
   await expect(page.locator('#sessions .session')).toHaveCount(2);
