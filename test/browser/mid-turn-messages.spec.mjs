@@ -92,6 +92,48 @@ test('mid-turn text appears and sends immediately without queue or steering cont
   await expect(sent).toHaveCount(2);
 });
 
+test('a stopped mid-turn message does not follow later replies', async ({ page }) => {
+  const { state, commands, publish } = await messageSession(page);
+  const prompt = page.locator('#prompt');
+  await prompt.fill('Old instruction');
+  await page.locator('#send').click();
+  await expect.poll(() => commands.length).toBe(1);
+  commands[0].reply();
+  await expect(page.locator('.delivery-status')).toHaveCount(0);
+  await page.locator('#abort').click();
+  await expect.poll(() => commands.length).toBe(2);
+  state.messages.push({ id: 'stop', role: 'assistant', stopReason: 'aborted', text: '' });
+  state.status = 'idle';
+  publish();
+  commands[1].reply();
+  await expect(page.locator('#abort')).toBeHidden();
+  await expect(page.locator('.message.user')).toHaveCount(0);
+  await prompt.fill('Corrected instruction');
+  await page.locator('#send').click();
+  await expect.poll(() => commands.length).toBe(3);
+  commands[2].reply();
+  state.status = 'working';
+  state.messages.push({ id: 'new', role: 'user', text: 'Corrected instruction' },
+    { id: 'reply', role: 'assistant', text: 'Working on the correction.' });
+  publish();
+  await expect(page.locator('#transcript')).toContainText('Working on the correction.');
+  await expect(page.locator('.message.user')).toHaveText(['Corrected instruction']);
+});
+
+test('a later confirmed send retires a missing echo even if the phone missed Stop', async ({ page }) => {
+  const { state, commands, publish } = await messageSession(page);
+  for (const text of ['Old instruction', 'Correction', 'Still queued']) {
+    await page.locator('#prompt').fill(text);
+    await page.locator('#send').click();
+    await expect.poll(() => commands.at(-1)?.text).toBe(text);
+    commands.at(-1).reply();
+    await expect(page.locator('.delivery-status')).toHaveCount(0);
+  }
+  state.messages.push({ id: 'new', role: 'user', text: 'Correction' });
+  publish();
+  await expect(page.locator('.message.user')).toHaveText(['Correction', 'Still queued']);
+});
+
 test('a live update preserves the selected words until they are quoted', async ({ page }) => {
   const { state, publish } = await messageSession(page);
   const passage = page.locator('#transcript .message-text p');

@@ -1643,7 +1643,7 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
     fragment.append(intro);
   }
   const playing = [...threadVideos.values()].filter(video => video.player && !video.player.paused);
-  const matched = [];
+  const matched = [], unconfirmed = new Map();
   for (const outgoing of submissions.values()) {
     if (outgoing.sessionId !== selected) continue;
     const images = outgoing.attachments.filter(item => !item.video);
@@ -1656,9 +1656,17 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
       localStatus: outgoing.localStatus, delivery: outgoing.localStatus || (outgoing.accepted ? undefined : 'Sending…') } : messages[index];
     localImages.set(message.id, images);
     localVideos.set(message.id, outgoing.attachments.filter(item => item.video));
-    if (index < 0) messages.push(message);
-    else matched.push({ outgoing, messageId: message.id });
+    if (index < 0) unconfirmed.set(outgoing, message);
+    else {
+      for (const earlier of unconfirmed.keys()) {
+        if (!earlier.accepted) continue;
+        forgetSubmission(earlier);
+        unconfirmed.delete(earlier);
+      }
+      matched.push({ outgoing, messageId: message.id });
+    }
   }
+  messages.push(...unconfirmed.values());
   if (isUsageDialog(state.dialog) && usageSummaries.get(selected)?.dialog.id !== state.dialog.id) {
     usageSummaries.set(selected, { dialog: state.dialog, model: state.model, afterId: messages.at(-1)?.id });
   }
@@ -1940,9 +1948,8 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
   clearThreadVideos(keepVideos);
   for (const video of playing) if (threadVideos.get(video.path) === video) video.player.play().catch(() => {});
   for (const { outgoing, messageId } of matched) {
-    submissions.delete(outgoing.key);
+    forgetSubmission(outgoing);
     for (const queued of submissions.values()) if (queued.sessionId === selected) queued.knownIds.add(messageId);
-    if (sending.get(selected) !== outgoing) releaseImages(outgoing.attachments);
   }
   if (questionFocus) {
     if (questionFocus.isConnected) questionFocus.focus({ preventScroll: true });
@@ -3916,6 +3923,9 @@ function takeDraft(reply) {
   $('prompt').value = ''; resizePrompt(); renderImages(); notice('');
   return outgoing;
 }
+function forgetSubmission(outgoing) {
+  if (submissions.delete(outgoing.key) && sending.get(outgoing.sessionId) !== outgoing) releaseImages(outgoing.attachments);
+}
 function restoreVoiceDraft(outgoing) {
   if (!outgoing || outgoing.sessionId !== selected || outgoing.localStatus === 'Transcribing…') return;
   if ($('prompt').value || quoteDrafts.has(selected) || imageDrafts.get(selected)?.length || voice?.active || sending.has(selected)) {
@@ -4035,8 +4045,13 @@ $('fast-mode').addEventListener('click', async () => {
   finally { changingFastMode.delete(id); updateControls(); }
 });
 $('abort').addEventListener('click', async () => {
-  try { await request('command', { sessionId: selected, command: { type: 'abort' } }); }
-  catch (e) { notice(e.message); }
+  const id = selected;
+  const queued = [...submissions.values()].filter(item => item.sessionId === id && item.sentText !== undefined && !item.localStatus);
+  try {
+    await request('command', { sessionId: id, command: { type: 'abort' } });
+    for (const item of queued) if (!item.localStatus) forgetSubmission(item);
+    if (queued.length && selected === id) renderConversation(cache.get(id));
+  } catch (e) { notice(e.message, id); }
 });
 $('resume').addEventListener('click', async () => {
   const creation = cache.get(selected)?.creation;
