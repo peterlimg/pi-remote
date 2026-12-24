@@ -16,7 +16,8 @@ const model = process.env.PI_SDK_TEST_MODEL ?? 'claude-haiku-5-5';
 assert(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'].includes(model));
 const evidence = mkdtempSync(join(tmpdir(), 'pi-sdk-compaction-'));
 const cases = [true], automatic = process.argv.includes('--auto');
-const report = { sdk: '0.3.296', fixture: 'real SDK and isolated synthetic MCP tool; not a Pi RPC proof', model,
+const sdkVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.resolve('@anthropic-ai/claude-agent-sdk')), 'utf8')).version;
+const report = { sdk: sdkVersion, fixture: 'real SDK and isolated synthetic MCP tool; not a Pi RPC proof', model,
   mode: automatic ? 'automatic' : 'focused manual', cliPath: process.env.PI_SDK_TEST_CLI ?? 'SDK bundled executable', cases: [] };
 console.log('Evidence: ' + evidence);
 assert(await localLogin.resolve({ signal: AbortSignal.timeout(6000) }), 'Official local Claude login required');

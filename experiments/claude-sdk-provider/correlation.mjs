@@ -1,7 +1,7 @@
 // Live, synthetic test. No SDK built-in tools, hooks, project settings, or file mutations.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { query, tool, createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
@@ -15,7 +15,8 @@ const pending = new Map();
 const tokens = new Map();
 const toolUses = [];
 const toolResults = [];
-const evidence = { sdkVersion: '0.3.296', cliVersion: '2.1.296', overlap: 0, handlerIds: [], toolUses, toolResults };
+const sdk = JSON.parse(readFileSync(new URL('./package.json', import.meta.resolve('@anthropic-ai/claude-agent-sdk')), 'utf8'));
+const evidence = { sdkVersion: sdk.version, cliVersion: sdk.claudeCodeVersion, overlap: 0, handlerIds: [], toolUses, toolResults };
 let run;
 const stop = () => {
   controller.abort();
@@ -64,6 +65,7 @@ try {
   for await (const event of run) {
     if (event.type === 'system' && event.subtype === 'init') {
       assert.deepEqual(event.tools, ['mcp__pi__probe']);
+      assert.equal(event.claude_code_version, evidence.cliVersion);
       evidence.model = event.model;
       evidence.apiKeySource = event.apiKeySource;
     }

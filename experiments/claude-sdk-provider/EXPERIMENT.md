@@ -229,7 +229,7 @@ The browser proof uses Chromium with Playwright's iPhone 13 profile. It is not a
 
 ## Run it
 
-Requirements: Node 22.19+, a local first-party Claude login, and Pi 1.2.0 for the pinned development checks. The reconnect E2E uses the installed Pi executable and was reproduced on Pi 1.3.0. The package retains its `^1.1.0` compatibility range; earlier recorded checks used 1.1.0. SDK 0.3.296 bundles Claude Code 2.1.296. The separately installed `claude` command used for the authentication check was 2.1.299. No subscription tokens are copied into Pi, and no fake API key is supplied.
+Requirements: Node 22.19+, a local first-party Claude login, and Pi 1.2.0 for the pinned development checks. The reconnect E2E uses the installed Pi executable and was reproduced on Pi 1.3.0. The package retains its `^1.1.0` compatibility range; earlier recorded checks used 1.1.0. SDK 0.3.358 bundles Claude Code 2.1.358. The provider uses the separately installed `claude` command to check login status. No subscription tokens are copied into Pi, and no fake API key is supplied.
 
 ```sh
 cd experiments/claude-sdk-provider
