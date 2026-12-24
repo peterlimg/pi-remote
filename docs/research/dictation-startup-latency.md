@@ -135,3 +135,5 @@ One live run each with the 26-second fixture from [turn completion](dictation-tu
 | Send to simulated agent | 4,930 ms | 2,600 ms |
 
 The fixture's pauses are digital silence. Physical iPhone noise floors are unverified.
+
+With 5 s of silence appended, Send still waits for the 8 s no-new-words fallback in `settled()`: 9,676 ms before and 8,101 ms after. Trimming can also reach that fallback when a pause is shorter than the old backlog delay, because every word has already arrived before Send.
