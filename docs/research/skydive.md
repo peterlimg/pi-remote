@@ -29,4 +29,22 @@ Start with Qwen3.5 9B as the lower-memory baseline. Compare Muse Glimmer 1.5 for
 2. On an explicit request to act, recheck the window and target, perform one reversible action, then verify the result. Stop on user input or focus change, discard pending actions and require fresh observations. Keep this independent of model response time. Exclude secure fields and require separate confirmation before sending, deleting or sharing.
 3. Add local speech recognition and test interruption mid-command. Keep model inference on the Mac and disable automatic cloud fallback. Continuous video to a remote model is unnecessary for this first test.
 
-Compare both models on the same labeled control, a toolbar icon without a useful label, and an interruption just before a click. Record correct highlights, verified actions, median and slowest time to first correct highlight, memory pressure and swap growth. A click after takeover fails the test regardless of speed. These are proposed checks, not measured results.
+Compare both models on the same labeled control, a toolbar icon without a useful label, and an interruption just before a click. Record correct highlights, verified actions, median and slowest time to first correct highlight, memory pressure and swap growth. A click after takeover fails the test regardless of speed. These live checks are still pending.
+
+## Offline pointing trial on the M5 Pro
+
+A small local trial tested how the model should identify a control. macOS reported elevated memory pressure and denied both live Accessibility and Screen Recording access. Instead of loading the two larger candidates, this trial used [Qwen3.5 0.8B Q4_K_M with the F16 visual projector](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) and [llama.cpp b13688](https://github.com/ggml-org/llama.cpp/releases/tag/b13688) offline. No live windows, microphone input or clicks were involved.
+
+The five targets were the resolution dropdown, audio switch and Export button on a synthetic 880 × 580 dialog, plus the diagram disclosure and microphone in the [chat screenshot](../assets/chat.png) scaled to 700 pixels tall. Each task ran once per method. A hit required the predicted point to fall inside the control, not just on its caption.
+
+| Input to the model | Hits | Median time to result |
+|---|---:|---:|
+| Screenshot, predict a point | 2 of 5 | 191 ms |
+| Apple Vision OCR, select exact label and use its center | 0 of 5 | 293 ms |
+| Handwritten names and roles, select a control and use its known bounds | 5 of 5 | 238 ms |
+
+![Turn off audio: the screenshot prediction missed below the switch. The structured selection landed on it.](../assets/skydive-audio-comparison.png)
+
+The structured test supplied clean control names and bounds by hand, not a real Accessibility snapshot. It used CPU inference without the projector. The other two paths used the default Metal configuration. Times include input preparation and inference after server startup, not live capture, constructing the handwritten controls or executing actions. These small samples do not establish a speed ranking.
+
+**Failure case:** When asked to print in a dialog with no Print control, the model selected Resolution instead of declining. A valid control ID is not enough to authorize an action. The next test should use an actual accessibility snapshot in guide mode and include absent and ambiguous targets before considering clicks.
