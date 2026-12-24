@@ -55,7 +55,9 @@ for (const iosSwitch of [false, true]) test(`swiping or holding the title switch
   // Until the first swipe, the next title peeks in once.
   await expect.poll(() => page.locator('#heading-strip').evaluate(node => node.style.transform)).toBe('translateX(-20px)');
   await expect(page.locator('#app')).not.toHaveClass(/opening/);
+  if (iosSwitch) { await page.locator('#heading').hover(); await page.mouse.down(); }
   await expect.poll(() => page.locator('#heading-strip').evaluate(node => node.style.transform)).toBe('');
+  if (iosSwitch) await page.mouse.up();
 
   const box = await page.locator('#heading').boundingBox(), y = box.y + box.height / 2;
   const drag = async (from, to, during, atY = y) => {
@@ -85,8 +87,16 @@ for (const iosSwitch of [false, true]) test(`swiping or holding the title switch
   await expect(page.locator('.transcript-peek')).toHaveCount(0);
   await expect(page.locator('#title')).toHaveText('Task 2');
   await expect(page.locator('#transcript')).toContainText('Reply for task 2');
-  // The strip above the composer switches too, and a double tap returns to where switching started.
   const strip = await page.locator('#session-swipe').boundingBox(), stripY = strip.y + strip.height / 2;
+  const center = strip.x + strip.width / 2;
+  await drag(center, center - 70, async () => {
+    await expect(page.locator('.transcript-peek')).toContainText('Reply for task 3');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(page.locator('.transcript-peek')).toHaveCount(0);
+    for (const id of ['heading-strip', 'transcript']) await expect(page.locator('#' + id)).toHaveCSS('transform', 'none');
+  }, stripY);
+  expect(await dot()).toBe('translateX(24px)');
+  // The strip above the composer switches too, and a double tap returns to where switching started.
   // On iOS the finger lands on the native switch itself; its events still drive the strip.
   if (iosSwitch) expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).className, [strip.x + strip.width / 2, stripY])).toBe('session-swipe-haptic');
   // The go-to-bottom button rises above the strip instead of covering its handle.

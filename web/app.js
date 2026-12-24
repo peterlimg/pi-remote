@@ -3337,7 +3337,7 @@ function nudgeHeading() {
   setTimeout(() => {
     if (headingGesture || headingSwitching || selected !== id) return;
     offsetHeading(-direction * 20, true);
-    setTimeout(() => headingGesture || headingSwitching || offsetHeading(0, true), 280);
+    setTimeout(() => headingGesture?.mode === 'swiping' || headingSwitching || offsetHeading(0, true), 280);
   }, 700);
 }
 function openNearby() {
@@ -3441,6 +3441,7 @@ function finishSessionPull(released) {
 }
 // A manual popover: auto light-dismiss would treat the finger lifting after the hold as an outside click.
 document.addEventListener('pointerdown', event => {
+  if (event.isPrimary) finishHeadingGesture();
   if (!pullAction.hidden) dismissSessionPull();
   if ($('nearby-sessions').matches(':popover-open') && !event.target.closest('#nearby-sessions')) $('nearby-sessions').hidePopover();
 }, true);
@@ -3479,25 +3480,25 @@ for (const surface of [$('heading'), $('session-swipe')]) {
     offsetHeading(gesture.dx);
     renderDots(Math.max(-1, Math.min(1, -gesture.dx / $('heading-strip').offsetWidth)));
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(type, event => {
-    const gesture = headingGesture;
-    if (event.pointerId !== gesture?.id) return;
-    clearTimeout(gesture.timer); headingGesture = undefined; $('session-swipe').classList.remove('pressing');
-    if (gesture.mode === 'pulling') {
-      finishSessionPull(type === 'pointerup');
-      return;
-    }
-    if (!gesture.mode && type === 'pointerup') {
-      if (event.timeStamp - lastHeadingTap < 350) { lastHeadingTap = 0; returnToOrigin(); } else lastHeadingTap = event.timeStamp;
-    }
-    if (gesture.mode !== 'swiping') return;
-    $('session-swipe').classList.remove('dragging');
-    const direction = gesture.dx < 0 ? 1 : -1, [first, last] = [gesture.samples[0], gesture.samples.at(-1)];
-    const velocity = first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-    if (type === 'pointerup' && (Math.abs(gesture.dx) > $('heading-strip').offsetWidth * .35 || -velocity * direction > .3)) stepSession(direction);
-    else { offsetHeading(0, true); renderDots(); }
-  });
 }
+function finishHeadingGesture(event) {
+  const gesture = headingGesture;
+  if (!gesture || (event && event.pointerId !== gesture.id)) return;
+  const released = event?.type === 'pointerup';
+  clearTimeout(gesture.timer); headingGesture = undefined;
+  $('session-swipe').classList.remove('pressing', 'dragging');
+  if (gesture.mode === 'pulling') return finishSessionPull(released);
+  if (!gesture.mode && released) {
+    if (event.timeStamp - lastHeadingTap < 350) { lastHeadingTap = 0; returnToOrigin(); } else lastHeadingTap = event.timeStamp;
+  }
+  if (gesture.mode !== 'swiping') return;
+  const direction = gesture.dx < 0 ? 1 : -1, [first, last] = [gesture.samples[0], gesture.samples.at(-1)];
+  const velocity = first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+  if (released && (Math.abs(gesture.dx) > $('heading-strip').offsetWidth * .35 || -velocity * direction > .3)) stepSession(direction);
+  else { offsetHeading(0, !!event); renderDots(); }
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, finishHeadingGesture, true);
+for (const type of ['blur', 'pagehide']) window.addEventListener(type, () => finishHeadingGesture());
 // Browser edge-swipes reveal an old history screenshot, so rows and scroll can jump when the swipe lands.
 // Drag the thread off the live list in both browser and home-screen mode instead.
 {
@@ -3589,7 +3590,7 @@ for (const surface of [$('heading'), $('session-swipe')]) {
   };
   main.addEventListener('touchend', release);
   main.addEventListener('touchcancel', resetSwipe);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { dismissSessionPull(); resetSwipe(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { finishHeadingGesture(); dismissSessionPull(); resetSwipe(); } });
 }
 {
   let timers = [], frame = 0;
@@ -3599,7 +3600,7 @@ for (const surface of [$('heading'), $('session-swipe')]) {
     root.toggleAttribute('data-rotating', true);
     resetSwipe();
     dismissSessionPull();
-    if (headingGesture) { clearTimeout(headingGesture.timer); headingGesture = undefined; $('session-swipe').classList.remove('pressing', 'dragging'); }
+    finishHeadingGesture();
     offsetHeading(0);
     endRowSwipe(false);
     resetSidebarSwipe();
