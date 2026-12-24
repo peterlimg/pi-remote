@@ -656,6 +656,13 @@ try {
       await stopped(); await closed(); assert.equal(commands.length, count);
     }
 
+    await fresh(); await page.evaluate(() => { window.voiceHoldReady = true; }); await record(); await delay(300);
+    await page.evaluate(() => { window.voiceGain.gain.value = 0; }); await delay(3000);
+    await packet({ type: 'session.started' }); await playbackStarted(); await stop(); await drained();
+    const trimmed = (await timing()).stopToBufferDrainedMs;
+    console.log(`Drain after a 3s buffered pause: ${trimmed}ms`);
+    assert.ok(trimmed < 1500, 'A buffered pause must not delay the words after it');
+
     await page.routeWebSocket('**/ws', route => {
       const upstream = route.connectToServer();
       upstream.onMessage(raw => { const packet = JSON.parse(String(raw)); if (packet.type === 'ready') packet.voiceInput = 'webrtc-direct'; route.send(JSON.stringify(packet)); });

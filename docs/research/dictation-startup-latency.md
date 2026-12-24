@@ -121,3 +121,17 @@ The delayed-readiness regression failed against the old implementation, and a li
 Test timing now follows the actual contract: synthetic transcript events wait for playback to start, and drain-relative deadlines are checked after the worklet reports drain. Product timers were not extended. Per-call diagnostics preserve the state at peer close so a provider-startup error cannot be mistaken for silent recognition merely because its notice later disappears. The live silence test now requires observed provider readiness.
 
 With the host load back down, the focused suite passed (`pi-voice-evidence-pghg7g`). Live composer runs with the 2.62-second and 26.16-second WAVs both delivered the expected final sentence exactly once to the simulated agent, with no prompt before explicit Send. Tap-to-delivery was 4,027 ms and 3,958 ms respectively. Both silence controls reached provider readiness and sent nothing. Evidence: `pi-voice-evidence-qPbrOo` and `pi-voice-evidence-OR6UhF`. This verifies the readiness gate and delivery for these fixtures, not perfect transcription, a speed guarantee, or physical iPhone behavior.
+
+## Backlog silence trimming
+
+While the recording is behind, the [worklet](../../web/voice-buffer.js) now keeps at most about 0.5 s of each pause (0.3 s after speech, 0.2 s before it), so the backlog catches up during silence. Speech is not sped up, and pauses are untouched once playback has caught up. A block counts as silent below a 0.004 peak; a noisier room gets no catch-up.
+
+One live run each with the 26-second fixture from [turn completion](dictation-turn-completion.md), both returning every sentence:
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Stop to drain (capture to playback) | 3,256 ms (3,258) | 1,662 ms (3,878) |
+| Send to drain (capture to playback) | 2,358 ms (2,364) | 16 ms (1,522) |
+| Send to simulated agent | 4,930 ms | 2,600 ms |
+
+The fixture's pauses are digital silence. Physical iPhone noise floors are unverified.
