@@ -160,11 +160,11 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
   function settled(call) {
     clearTimeout(call.drainTimer);
     if (!current(call) || call.released || !['finishing', 'sending'].includes(call.phase) || call.drainedAt === undefined) return;
-    const final = call.finalAt >= call.drainedAt && call.turns.size && !call.partial;
+    const final = call.finalAt >= call.soundEndedAt && call.turns.size && !call.partial;
     if (!final && (call.phase !== 'sending' || !transcript(call).trim())) return;
     // shortcut: quiet text is not a completion guarantee; replace when the provider supports an audio flush.
-    const readyAt = final ? call.drainedAt + 1800 :
-      call.progressAfterStop ? Math.max(call.drainedAt + 2500, call.transcriptAt + 1000) : call.drainedAt + 4000;
+    const readyAt = final ? call.soundEndedAt + 1800 :
+      call.transcriptAt >= call.soundEndedAt ? Math.max(call.soundEndedAt + 2500, call.transcriptAt + 1000) : call.soundEndedAt + 4000;
     const remaining = readyAt - performance.now();
     if (remaining > 0) call.drainTimer = setTimeout(() => settled(call), remaining);
     else complete(call);
@@ -184,10 +184,7 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
         call.finalAt = performance.now();
       } else return; // Ignore assistant audio/text and tool requests; never forward them to the host.
       const text = transcript(call);
-      if (text !== before) {
-        call.transcriptAt = performance.now();
-        call.progressAfterStop ||= ['finishing', 'sending'].includes(call.phase);
-      }
+      if (text !== before) call.transcriptAt = performance.now();
       if (text.length > 16000) { review(call, 'Dictation is too long. Check the draft before sending.'); return; }
       if (!preview(call)) return;
       settled(call);
@@ -230,8 +227,10 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
       call.buffer.port.onmessage = ({ data }) => {
         if (!current(call) || call.released) return;
         if (data === 'overflow') { review(call, 'Voice connection took too long. Please record again.'); return; }
+        if (data.silenceMs !== undefined) call.silenceMs = data.silenceMs;
         if (data !== 'drained' || call.drainedAt !== undefined) return;
         call.drainedAt = performance.now();
+        call.soundEndedAt = call.drainedAt - (call.silenceMs || 0);
         settled(call);
         call.timer = setTimeout(() => call.phase === 'sending' ? complete(call) : review(call), 8000);
       };

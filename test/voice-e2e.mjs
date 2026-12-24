@@ -668,6 +668,24 @@ try {
     console.log(`Drain after a 3s buffered pause: ${trimmed}ms`);
     assert.ok(trimmed < 1500, 'A buffered pause must not delay the words after it');
 
+    await fresh(); await record(); await partial('Said before a pause');
+    await page.evaluate(() => { window.voiceGain.gain.value = 0; }); await delay(5000);
+    const pausedAt = performance.now(); await page.getByRole('button', { name: 'Send message' }).click();
+    await until(() => commands.length === 7, 12000);
+    const pausedSend = Math.round(performance.now() - pausedAt);
+    console.log(`Send after a 5s pause: ${pausedSend}ms`);
+    assert.equal(commands[6].text, 'Said before a pause');
+    assert.ok(pausedSend < 1500, 'Silence before Send must count toward the wait');
+
+    await fresh(); await page.evaluate(() => { window.voiceHoldReady = true; }); await record(); await delay(2500);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await packet({ type: 'session.started' }); await partial('Backlog words');
+    assert.equal(await page.evaluate(() => window.voiceTiming.drained), undefined, 'Backlog must still be playing');
+    await drained(); await until(() => commands.length === 8, 12000);
+    const backlogWait = Math.round(await page.evaluate(() => performance.now() - window.voiceTiming.drained));
+    console.log(`Send with words only before drain: ${backlogWait}ms after drain`);
+    assert.ok(backlogWait > 3500 && backlogWait < 6000, 'Words from the backlog must not shorten the wait for later speech');
+
     await page.routeWebSocket('**/ws', route => {
       const upstream = route.connectToServer();
       upstream.onMessage(raw => { const packet = JSON.parse(String(raw)); if (packet.type === 'ready') packet.voiceInput = 'webrtc-direct'; route.send(JSON.stringify(packet)); });
@@ -675,7 +693,7 @@ try {
     await page.goto('about:blank'); await page.goto(origin + '/#token=' + config.clientToken);
     await page.getByRole('button', { name: /Voice Alpha/ }).click(); await expect(page.locator('#voice-record')).toBeHidden();
     await page.locator('#prompt').fill('Old host can still send'); await page.getByRole('button', { name: 'Send message' }).click();
-    await until(() => commands.length === 7); assert.equal(commands[6].text, 'Old host can still send');
+    await until(() => commands.length === 9); assert.equal(commands[8].text, 'Old host can still send');
   }
   assertPrivate(); assert.deepEqual(errors, []);
   console.log(`PASS: ${liveFile ? 'live buffered speech, silent timeout and catch-up Send, no host transcript traffic before Send' : 'browser-direct protocol, waveform, draft, Send, cancellation, errors, validation and disconnect'}. Evidence: ${evidence}`);

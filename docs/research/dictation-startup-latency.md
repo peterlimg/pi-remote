@@ -141,3 +141,9 @@ With 5 s of silence appended, Send still waits for the 8 s no-new-words fallback
 ### Shorter pause-then-Send wait
 
 When words are already recognized and none arrive after Send, `settled()` now sends 4 s after the audio drains instead of 8 s. Any new word switches to the existing rule (at least 2.5 s after drain and 1 s after the last word). With no words at all, the 8 s fallback is unchanged. One live run with the same 5 s pause fixture sent in 4,098 ms (8,101 ms before) with every sentence intact. Words first arriving more than 4 s after drain would be lost.
+
+### Counting silence before Send
+
+The waits in `settled()` now start when the [worklet](../../web/voice-buffer.js) last played audible sound to OpenAI, not when the buffer drained. They still total 4 s with no newer words, or 2.5 s and 1 s after the last word when words arrived after that sound. Previously any word arriving after Send, including one from the backlog, selected the 2.5 s wait and could cut off later speech.
+
+Two live runs per fixture, every sentence intact: with the 5 s pause, Send took 82 and 85 ms (4,098 ms before). Without a pause it took 2,535 and 2,542 ms. Sound above a 0.004 peak restarts the wait, so background noise removes the gain. If nothing exceeded that level, the wait starts at drain. Physical iPhone levels are unverified.
