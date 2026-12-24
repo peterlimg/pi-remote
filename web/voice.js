@@ -161,9 +161,10 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
     clearTimeout(call.drainTimer);
     if (!current(call) || call.released || !['finishing', 'sending'].includes(call.phase) || call.drainedAt === undefined) return;
     const final = call.finalAt >= call.drainedAt && call.turns.size && !call.partial;
-    if (!final && (call.phase !== 'sending' || !call.progressAfterStop)) return;
+    if (!final && (call.phase !== 'sending' || !transcript(call).trim())) return;
     // shortcut: quiet text is not a completion guarantee; replace when the provider supports an audio flush.
-    const readyAt = final ? call.drainedAt + 1800 : Math.max(call.drainedAt + 2500, call.transcriptAt + 1000);
+    const readyAt = final ? call.drainedAt + 1800 :
+      call.progressAfterStop ? Math.max(call.drainedAt + 2500, call.transcriptAt + 1000) : call.drainedAt + 4000;
     const remaining = readyAt - performance.now();
     if (remaining > 0) call.drainTimer = setTimeout(() => settled(call), remaining);
     else complete(call);

@@ -137,3 +137,7 @@ One live run each with the 26-second fixture from [turn completion](dictation-tu
 The fixture's pauses are digital silence. Physical iPhone noise floors are unverified.
 
 With 5 s of silence appended, Send still waits for the 8 s no-new-words fallback in `settled()`: 9,676 ms before and 8,101 ms after. Trimming can also reach that fallback when a pause is shorter than the old backlog delay, because every word has already arrived before Send.
+
+### Shorter pause-then-Send wait
+
+When words are already recognized and none arrive after Send, `settled()` now sends 4 s after the audio drains instead of 8 s. Any new word switches to the existing rule (at least 2.5 s after drain and 1 s after the last word). With no words at all, the 8 s fallback is unchanged. One live run with the same 5 s pause fixture sent in 4,098 ms (8,101 ms before) with every sentence intact. Words first arriving more than 4 s after drain would be lost.

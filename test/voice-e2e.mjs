@@ -647,6 +647,11 @@ try {
       await page.locator('#prompt').fill('Separate draft');
       const count = progressing ? 6 : 5;
       await until(() => commands.length === count, 12000);
+      if (!progressing) {
+        const waited = Math.round(await page.evaluate(() => performance.now() - window.voiceTiming.drained));
+        console.log(`Send with no new words: ${waited}ms after drain`);
+        assert.ok(waited > 3500 && waited < 6000, 'Send with no new words must wait about four seconds');
+      }
       await page.evaluate(() => clearInterval(window.voiceChatter));
       const bubble = page.locator('.message.user').filter({ hasText: 'Kept draft Unfinished words' });
       await expect(bubble.locator('.message-text')).toHaveText(commands[count - 1].text);
