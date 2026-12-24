@@ -291,7 +291,7 @@ Tap `Reasoning effort` to select a level, for example High. Image attachments an
 
 ## Implementation boundaries
 
-- `pi-claude-sdk/index.ts` registers experimental Haiku, Sonnet, and Opus models with thinking and image support through Pi's native provider API. All three use the same bridge and authentication checks. Catalogue prices come from Pi's host-mapped `providers/all` entry point, without local copies of Pi's packages. An offline regression loads the package with only its runtime dependencies. No picker changes or browser credentials.
+- `pi-claude-sdk/index.ts` registers Haiku 5.5, Sonnet and Opus 5.5 and 5.6, and Fable 5.2 when Pi bundles its metadata. All use the same bridge and authentication checks. Catalogue prices come from Pi's host-mapped `providers/all` entry point, without local copies of Pi's packages. An offline regression loads the package with only its runtime dependencies. No picker changes or browser credentials.
 - `pi-claude-sdk/bridge.ts` owns one current SDK query per Pi session, replacing it at validated tool-only or Pi-compaction boundaries. Each query's MCP server advertises that Pi tool snapshot's JSON schemas unchanged. Handlers wait for Pi results and never execute tools.
 - SDK built-in tools, implicit MCP servers, hooks, auto-memory, project settings, and SDK auto-compaction are disabled. Only saved Pi conversations enable SDK session persistence.
 - The provider checks hashes of the entire known conversation prefix and its system prompt, tools, explicit environment, working directory, session ID, and output cap. Model and effort changes use SDK control requests. Verified tool-only changes start a new native context; other mismatches close the query rather than replaying tools or silently losing history.

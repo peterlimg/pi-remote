@@ -11,8 +11,9 @@ import { loadConfig } from '../../src/config.mjs';
 import { sessionKey } from '../../src/locks.mjs';
 
 const modelId = process.env.PI_SDK_TEST_MODEL ?? 'claude-haiku-5-5';
-assert(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'].includes(modelId), 'Choose a registered SDK test model');
-const modelName = `Claude SDK ${modelId.split('-')[1][0].toUpperCase() + modelId.split('-')[1].slice(1)} 5.5 (experimental)`;
+assert.match(modelId, /^claude-(?:haiku-5-5|(?:sonnet|opus)-5-[56]|fable-5-2)$/);
+const [, family, major, minor] = modelId.split('-');
+const modelName = `Claude SDK ${family[0].toUpperCase() + family.slice(1)} ${major}.${minor} (experimental)`;
 const thinking = process.env.PI_SDK_TEST_THINKING ?? 'off';
 assert(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(thinking));
 const evidence = mkdtempSync(join(tmpdir(), 'pi-sdk-remote-'));
