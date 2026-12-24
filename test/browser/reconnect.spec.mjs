@@ -9,9 +9,9 @@ async function freezeTime(page) {
   await page.clock.pauseAt(time);
 }
 
-function answer(ws, packet) {
+function answer(ws, packet, supportsPiUpdate = false) {
   if (packet.type === 'auth') {
-    ws.send(JSON.stringify({ type: 'ready' }));
+    ws.send(JSON.stringify({ type: 'ready', supportsPiUpdate }));
     ws.send(JSON.stringify({ type: 'sessions', sessions: [state] }));
   } else if (packet.op === 'watch') {
     ws.send(JSON.stringify({ type: 'snapshot', sessionId: state.id, version: 0, state }));
@@ -61,6 +61,32 @@ test('connecting stays in the composer and disappears on recovery without stale 
   await expect(page.locator('#send')).toBeEnabled();
   await expect(page.locator('#prompt')).toHaveValue('Keep this draft');
   await expect(page.locator('#notice')).toHaveText('An unrelated warning');
+});
+
+test('a Pi restart shows one status across split view, chat and the session list', async ({ page }) => {
+  await freezeTime(page);
+  await page.setViewportSize({ width: 744, height: 1133 });
+  let channel;
+  await page.routeWebSocket('**/ws', ws => {
+    channel = ws;
+    ws.onMessage(raw => {
+      const packet = JSON.parse(raw);
+      if (packet.op === 'piUpdateStatus') {
+        ws.send(JSON.stringify({ type: 'response', id: packet.id, ok: true, value: { job: 'Updating Pi…' } }));
+      } else answer(ws, packet, true);
+    });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: /Reconnect test/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Updating Pi…' })).toBeVisible();
+  channel.close({ code: 1012 });
+  const restarting = page.getByRole('status').filter({ hasText: 'Restarting after update…' });
+  await expect(restarting).toBeVisible();
+  await expect(page.locator('#connection')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(restarting).toBeVisible();
+  await page.locator('#back').click();
+  await expect(page.locator('#connection')).toBeVisible();
 });
 
 test('a tunnel interruption keeps a compact status and recovers without calling the computer offline', async ({ page }, testInfo) => {

@@ -434,6 +434,7 @@ let bannerTimer, updateRestartUntil = 0;
 function connection(text, compact = text) {
   const restarting = !connected && Date.now() < updateRestartUntil;
   if (restarting) text = compact = 'Restarting after update…';
+  $('connection').classList.toggle('restarting', restarting);
   $('connection').textContent = text;
   $('composer-connection-text').textContent = compact;
   $('composer-connection').title = text;
