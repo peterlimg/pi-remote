@@ -207,6 +207,46 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
     if (sending) call.pending = queue(call.preview);
     settled(call);
   }
+  async function capture(call) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
+    if (!current(call) || call.released) { stream.getTracks().forEach(track => track.stop()); return; }
+    call.stream = stream;
+    call.source = call.audio.createMediaStreamSource(stream);
+    call.source.connect(call.buffer);
+    call.analyser = call.audio.createAnalyser(); call.analyser.fftSize = 1024;
+    call.source.connect(call.analyser);
+    call.phase = 'recording'; render(); meter(call);
+    call.timer = setTimeout(() => finish(), 120000);
+  }
+  async function connect(call) {
+    const peer = call.peer = new RTCPeerConnection();
+    call.output.stream.getTracks().forEach(track => peer.addTrack(track, call.output.stream));
+    const channel = call.channel = peer.createDataChannel('oai-events');
+    channel.onmessage = event => providerEvent(call, event.data);
+    channel.onclose = channel.onerror = () => review(call, 'Voice connection lost. Check the draft before sending.');
+    peer.onconnectionstatechange = () => {
+      if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) review(call, 'Voice connection lost. Check the draft before sending.');
+    };
+    const offer = await peer.createOffer(); await peer.setLocalDescription(offer);
+    if (!current(call) || call.released) return;
+    call.started = true;
+    const { sdp } = await request('voiceStart', { sessionId: call.sessionId, voiceId: call.id, format: 'webrtc-direct', sdp: offer.sdp });
+    if (!current(call) || call.released) return;
+    await peer.setRemoteDescription({ type: 'answer', sdp });
+    if (!current(call) || call.released) return;
+    await new Promise((resolve, reject) => {
+      call.rejectConnection = reject;
+      const ready = call.ready = () => {
+        if (channel.readyState !== 'open' || !call.providerReady) return;
+        clearTimeout(call.connectTimer); resolve();
+      };
+      call.connectTimer = setTimeout(() => reject(new Error('Voice connection timed out. Try again.')), 10000);
+      channel.onopen = ready; if (channel.readyState === 'open') ready();
+    });
+    if (!current(call) || call.released) return;
+    call.rejectConnection = call.ready = undefined;
+    call.buffer.port.postMessage('play');
+  }
   async function start() {
     if (active) return;
     const state = context();
@@ -217,9 +257,6 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
       call.audio = prepare();
       await Promise.all([prepared, call.audio.resume()]);
       if (!current(call) || call.released) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
-      if (!current(call) || call.released) { stream.getTracks().forEach(track => track.stop()); return; }
-      call.stream = stream;
       call.output = call.audio.createMediaStreamDestination();
       call.buffer = new AudioWorkletNode(call.audio, 'voice-buffer', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
       call.buffer.connect(call.output);
@@ -234,39 +271,7 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
         settled(call);
         call.timer = setTimeout(() => call.phase === 'sending' ? complete(call) : review(call), 8000);
       };
-      call.source = call.audio.createMediaStreamSource(stream);
-      call.source.connect(call.buffer);
-      call.analyser = call.audio.createAnalyser(); call.analyser.fftSize = 1024;
-      call.source.connect(call.analyser);
-      call.phase = 'recording'; render(); meter(call);
-      call.timer = setTimeout(() => finish(), 120000);
-      const peer = call.peer = new RTCPeerConnection();
-      call.output.stream.getTracks().forEach(track => peer.addTrack(track, call.output.stream));
-      const channel = call.channel = peer.createDataChannel('oai-events');
-      channel.onmessage = event => providerEvent(call, event.data);
-      channel.onclose = channel.onerror = () => review(call, 'Voice connection lost. Check the draft before sending.');
-      peer.onconnectionstatechange = () => {
-        if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) review(call, 'Voice connection lost. Check the draft before sending.');
-      };
-      const offer = await peer.createOffer(); await peer.setLocalDescription(offer);
-      if (!current(call) || call.released) return;
-      call.started = true;
-      const { sdp } = await request('voiceStart', { sessionId: call.sessionId, voiceId: call.id, format: 'webrtc-direct', sdp: offer.sdp });
-      if (!current(call) || call.released) return;
-      await peer.setRemoteDescription({ type: 'answer', sdp });
-      if (!current(call) || call.released) return;
-      await new Promise((resolve, reject) => {
-        call.rejectConnection = reject;
-        const ready = call.ready = () => {
-          if (channel.readyState !== 'open' || !call.providerReady) return;
-          clearTimeout(call.connectTimer); resolve();
-        };
-        call.connectTimer = setTimeout(() => reject(new Error('Voice connection timed out. Try again.')), 10000);
-        channel.onopen = ready; if (channel.readyState === 'open') ready();
-      });
-      if (!current(call) || call.released) return;
-      call.rejectConnection = call.ready = undefined;
-      call.buffer.port.postMessage('play');
+      await Promise.all([capture(call), connect(call)]);
     } catch (error) {
       if (!current(call) || call.released) return;
       review(call, error.name === 'NotAllowedError' ? 'Microphone access was denied. Allow it in browser settings to dictate.' :

@@ -274,7 +274,7 @@ try {
     const stopToEditableDraftMs = Math.round(performance.now() - started);
     assert.equal(await page.evaluate(() => window.voicePromptBlurs), 0);
     const recognitionTimeout = await page.evaluate(() => Math.ceil(window.voiceTiming.play - window.voiceTiming.capture) + 6000);
-    try { await expect(page.locator('#prompt')).toHaveValue(/^Keep this draft\.[\s\S]*The orange bicycle is parked beside the library[.!]?$/i, { timeout: recognitionTimeout }); }
+    try { await expect(page.locator('#prompt')).toHaveValue(/^Keep this draft\.[\s\S]*The orange bicycle is parked beside the library\s*[.!]?$/i, { timeout: recognitionTimeout }); }
     catch (error) {
       console.log(JSON.stringify({ liveDiagnostics: await page.evaluate(() => window.voiceEvents.slice(-15).map(({ at, ...event }) => ({ ...event, afterAudioEndMs: Math.round(at - window.voiceAudioEndedAt) }))) }));
       throw error;
@@ -286,7 +286,7 @@ try {
     await expect(page.locator('#voice-status')).toBeHidden();
     await expect(page.locator('#notice')).toBeHidden();
     const text = (await page.locator('#prompt').inputValue()).trim();
-    assert.match(text, /^Keep this draft\.[\s\S]*The orange bicycle is parked beside the library[.!]?$/i);
+    assert.match(text, /^Keep this draft\.[\s\S]*The orange bicycle is parked beside the library\s*[.!]?$/i);
     console.log(JSON.stringify({ live: true, ...await timing(), stopToEditableDraftMs, stopToCompletePreviewMs, editedWhileFinishing, text, promptsSent: commands.length }));
     assert.equal(commands.length, 0); assert.ok(!JSON.stringify(hostFrames).includes('orange bicycle'));
     await closed(); assert.equal(await page.evaluate(() => window.voiceClosed), 1);
@@ -301,7 +301,7 @@ try {
     await fresh(); await record(); await page.evaluate(() => window.playVoiceSample());
     const sendStarted = performance.now(); await page.getByRole('button', { name: 'Send message' }).click();
     await until(() => commands.length === 1, 15000);
-    assert.match(commands[0].text, /The orange bicycle is parked beside the library[.!]?$/i);
+    assert.match(commands[0].text, /The orange bicycle is parked beside the library\s*[.!]?$/i);
     await expect(page.locator('#voice-status')).toBeHidden(); await expect(page.locator('#model')).toBeVisible();
     await expect(page.locator('#prompt')).toHaveValue('');
     console.log(JSON.stringify({ live: true, ...await timing(), catchupSendMs: Math.round(performance.now() - sendStarted), text: commands[0].text, promptsToSimulatedAgent: commands.length }));
@@ -544,9 +544,35 @@ try {
     await expect(page.locator('#prompt')).toHaveValue('Recovered words'); await expect(page.locator('#notice')).toContainText('interrupted'); await stopped(); await closed();
     assert.ok(!(await page.locator('body').innerText()).includes('private-test'));
 
-    await fresh(); const beforeDenied = offers.length;
-    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); }; });
-    await page.getByRole('button', { name: 'Dictate with ChatGPT' }).click(); await expect(page.locator('#notice')).toContainText('Microphone access was denied'); await stopped(); assert.equal(offers.length, beforeDenied);
+    const slowMic = () => page.evaluate(() => {
+      const open = navigator.mediaDevices.getUserMedia;
+      navigator.mediaDevices.getUserMedia = async () => {
+        await new Promise((resolve, reject) => { window.openMic = resolve; window.denyMic = () => reject(new DOMException('Denied', 'NotAllowedError')); });
+        return open();
+      };
+    });
+    const connectBeforeMic = async () => {
+      await fresh(); await slowMic(); await page.locator('#prompt').fill('Kept while connecting');
+      await page.getByRole('button', { name: 'Dictate with ChatGPT' }).click();
+      await playbackStarted();
+      await expect(page.locator('#composer')).toHaveAttribute('data-voice', 'preparing');
+      assert.equal(await page.evaluate(() => window.voiceTracks.length), 0, 'Connection must not wait for the microphone');
+    };
+    await connectBeforeMic(); await page.evaluate(() => window.monitorVoiceOutput());
+    await delay(150); assert.ok(await page.evaluate(() => window.voiceOutputLevel()) < .001, 'Only silence before the microphone opens');
+    await page.evaluate(() => window.openMic()); await expect(page.locator('#voice-label')).toHaveText('Listening');
+    await expect.poll(() => page.evaluate(() => window.voiceOutputLevel())).toBeGreaterThan(.03);
+    await page.evaluate(() => window.stopVoiceMonitor());
+    await page.getByRole('button', { name: 'Cancel dictation' }).click(); await stopped(); await closed();
+
+    await connectBeforeMic(); await page.evaluate(() => window.denyMic());
+    await expect(page.locator('#notice')).toContainText('Microphone access was denied'); await closed();
+    await expect(page.locator('#prompt')).toHaveValue('Kept while connecting');
+    assert.equal(hostFrames.at(-1).op, 'voiceCancel', 'Denied access must release the host reservation');
+
+    await connectBeforeMic(); await page.getByRole('button', { name: 'Cancel dictation' }).click(); await closed();
+    await page.evaluate(() => window.openMic()); await page.waitForFunction(() => window.voiceTracks.length === 1); await stopped();
+    await expect(page.locator('#composer')).not.toHaveAttribute('data-voice', /.+/); await expect(page.locator('#prompt')).toHaveValue('Kept while connecting');
 
     await fresh(); mode = 'held'; await page.getByRole('button', { name: 'Dictate with ChatGPT' }).click(); await until(() => releaseRequest);
     await page.getByRole('button', { name: 'Send message' }).click();

@@ -147,3 +147,16 @@ When words are already recognized and none arrive after Send, `settled()` now se
 The waits in `settled()` now start when the [worklet](../../web/voice-buffer.js) last played audible sound to OpenAI, not when the buffer drained. They still total 4 s with no newer words, or 2.5 s and 1 s after the last word when words arrived after that sound. Previously any word arriving after Send, including one from the backlog, selected the 2.5 s wait and could cut off later speech.
 
 Two live runs per fixture, every sentence intact: with the 5 s pause, Send took 82 and 85 ms (4,098 ms before). Without a pause it took 2,535 and 2,542 ms. Sound above a 0.004 peak restarts the wait, so background noise removes the gain. If nothing exceeded that level, the wait starts at drain. Physical iPhone levels are unverified.
+
+### Connecting while the microphone opens
+
+`start()` now runs microphone capture and the OpenAI connection in parallel. The worklet feeds silence until the microphone is attached. A denied microphone or a cancel closes the connection and releases the host reservation, and a stream that arrives late is stopped immediately.
+
+Live runs with a simulated 500 ms microphone delay and the 26-second fixture, all returning every sentence:
+
+| From tapping the microphone | Before (2 runs) | After (5 runs) |
+| --- | ---: | ---: |
+| Audio starts reaching OpenAI | 2,020–2,087 ms | 1,484–1,815 ms |
+| First text | 3,555–3,805 ms | 2,997–3,578 ms |
+
+The saving is at most the time the microphone takes to open, which is unmeasured on a physical iPhone. A session now opens while a permission prompt is showing, so denying access can use a call, and time spent on the prompt counts toward the host's 150 s limit.
