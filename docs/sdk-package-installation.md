@@ -3,7 +3,7 @@
 Pi Remote loads the Claude SDK provider from Pi's package settings, not from its own extension. The maintained adapter is [peterlimg/pi-claude-sdk](https://github.com/peterlimg/pi-claude-sdk). The `pi-claude-sdk` dependency in [package.json](../experiments/claude-sdk-provider/package.json) is the source of truth for the integration pin; Agent SDK 0.3.358 bundles Claude Code 2.1.358.
 
 ```sh
-pi install git:github.com/peterlimg/pi-claude-sdk@fbaa3a4dff3e3a267aab7611fd2b1dba8072c20e
+pi install git:github.com/peterlimg/pi-claude-sdk@83dd7f7d72a21ea2bc30b896ef3dd0d562db67ba
 ```
 
 Do not keep a second declaration for the old local `pi-remote/experiments/claude-sdk-provider` package. Provider IDs and checkpoint entry formats stay unchanged. The default provider/model, unrelated packages, filters, permissions and authentication do not need to change.
