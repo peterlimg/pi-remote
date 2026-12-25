@@ -2049,22 +2049,22 @@ function renderCoordinator(state) {
   $('coordinator-inspection-note').textContent = worker ? 'Read-only worker log. Give instructions to ' + role.coordinatorTitle + ' in the main conversation.' : '';
   $('coordinator-return').textContent = worker ? 'Return to ' + role.coordinatorTitle : '';
   $('coordinator-return').disabled = worker && !connected && !cache.has(role.coordinatorId);
-  $('coordinator-worker-count').textContent = tasks.length;
+  $('coordinator-worker-count').textContent = tasks.length === 1 ? '1 worker' : tasks.length + ' workers';
   const summary = [], working = tasks.filter(workerRunning).length;
-  const slots = $('coordinator-worker-slots');
-  // Keep running workers visible when old tasks outgrow the compact indicator.
-  slots.replaceChildren(...[...tasks].sort((a, b) => Number(workerRunning(b)) - Number(workerRunning(a))).slice(0, 8).map(task => {
-    const slot = el('i'); slot.dataset.working = String(workerRunning(task)); return slot;
-  }));
-  if (tasks.length > 8) slots.append(el('span', '+' + (tasks.length - 8)));
+  let attention;
   if (working) summary.push(working + ' working');
-  for (const [state, singular, plural = singular] of [['queued', 'queued'], ['recovering', 'recovering'], ['waiting', 'needs answer', 'need answers'], ['reported', 'ready'], ['unknown', 'needs inspection', 'need inspection']]) {
+  for (const [state, singular, plural = singular] of [['waiting', 'needs an answer', 'need answers'], ['unknown', 'needs inspection', 'need inspection'], ['queued', 'queued'], ['recovering', 'recovering'], ['reported', 'ready']]) {
     const count = tasks.filter(task => task.state === state).length;
-    if (count) summary.push(count + ' ' + (count === 1 ? singular : plural));
+    if (!count) continue;
+    const label = count + ' ' + (count === 1 ? singular : plural);
+    if (state === 'waiting' || state === 'unknown') attention ??= label;
+    summary.push(label);
   }
+  const status = $('coordinator-worker-status');
+  status.textContent = attention || summary[0] || '';
+  status.className = attention ? 'attention' : working ? 'working' : '';
   $('coordinator-worker-summary').textContent = summary.join(' · ') || 'No active work';
   $('coordinator-open').title = $('coordinator-worker-summary').textContent;
-  $('coordinator-worker-attention').hidden = !tasks.some(task => ['waiting', 'unknown'].includes(task.state));
   if (!$('coordinator-sheet').open) return;
   const key = JSON.stringify([selected, tasks, connected]);
   if (key === coordinatorRenderKey) return;

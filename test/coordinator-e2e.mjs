@@ -222,7 +222,7 @@ if (process.argv[2] === 'doctor') {
       await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme });
       if (height < 600) await page.locator('#prompt').focus(); else await page.locator('#prompt').blur();
       const workers = page.getByRole('region', { name: 'Workers', exact: true });
-      await check(page.locator('#coordinator-worker-summary')).toHaveText('1 working · 1 needs answer');
+      await check(page.locator('#coordinator-worker-summary')).toHaveText('1 working · 1 needs an answer');
       let measured;
       await check(async () => {
         measured = await page.evaluate(() => {

@@ -45,7 +45,9 @@ try {
   $('model-name').textContent = 'Opus 5.5'; $('reasoning-value').textContent = 'High';
   $('abort').hidden = true; $('send').disabled = true;
   $('prompt').placeholder = 'Message Pi…';
-  $('coordinator-worker-count').textContent = '2'; $('coordinator-worker-summary').textContent = '1 working · 1 ready';
+  $('coordinator-worker-count').textContent = '2 workers';
+  $('coordinator-worker-status').textContent = '1 working';
+  $('coordinator-worker-summary').textContent = '1 working · 1 ready';
   $('back').onclick = () => location.assign('/');
   document.querySelector('.session-details').innerHTML = '<p id="project">/projects/sample</p><button type="button" id="sample-workers">Background tasks</button><button type="button">Pin session</button><button type="button">Close session</button><button type="button">Session icon</button>';
   const paragraphs = [

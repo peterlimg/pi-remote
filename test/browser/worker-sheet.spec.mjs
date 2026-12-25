@@ -80,9 +80,13 @@ test('worker sheet scopes history and images without disturbing the live parent'
     for (const state of ['completed', 'working', 'waiting', 'unknown']) {
       task.state = state;
       client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
-      await expect(page.locator('#coordinator-worker-summary')).toHaveText(state === 'working' ? '1 working' : state === 'waiting' ? '1 needs answer' : state === 'unknown' ? '1 needs inspection' : 'No active work');
+      const status = { working: '1 working', waiting: '1 needs an answer', unknown: '1 needs inspection' }[state];
+      await expect(page.locator('#coordinator-worker-count')).toHaveText('2 workers');
+      await expect(page.locator('#coordinator-worker-status')).toBeVisible({ visible: !!status });
+      await expect(page.locator('#coordinator-worker-status')).toHaveText(status || '');
+      await expect(page.locator('#coordinator-open')).toHaveAccessibleName('2 workers ' + (status || 'No active work'));
       const box = await page.locator('#coordinator-open').boundingBox();
-      expect(box.height).toBe(44); expect(box.width).toBeLessThan(145);
+      expect(box.height).toBe(44); expect(box.width).toBeLessThanOrEqual(width - 32);
       const composer = await page.locator('#composer').boundingBox();
       const center = composer.x + composer.width / 2;
       expect(Math.abs(box.x + box.width / 2 - center)).toBeLessThanOrEqual(1);
@@ -90,31 +94,11 @@ test('worker sheet scopes history and images without disturbing the live parent'
       expect(dots.height).toBe(28);
       expect(dots.y + dots.height).toBeLessThanOrEqual(box.y + 1);
       expect(Math.abs(dots.x + dots.width / 2 - center)).toBeLessThanOrEqual(1);
-      const slots = page.locator('#coordinator-worker-slots');
-      await expect(slots).toBeVisible();
-      await expect(slots.locator('i')).toHaveCount(2);
-      await expect(slots.locator('i[data-working=true]')).toHaveCount(state === 'working' ? 1 : 0);
-      await expect(slots.locator('i').first()).toHaveCSS('width', '8px');
-      await expect(slots.locator('i').first()).toHaveCSS('height', '4px');
-      const alignment = await page.locator('#coordinator-open').evaluate(button => {
-        const label = button.firstElementChild.getBoundingClientRect(), mark = button.querySelector('i').getBoundingClientRect();
-        const path = button.querySelector('svg path'), ink = path.getBBox();
-        const chevron = new DOMPoint(ink.x + ink.width / 2, ink.y + ink.height / 2).matrixTransform(path.getScreenCTM());
-        return { label: label.y + label.height / 2, mark: mark.y + mark.height / 2, chevron: chevron.y };
-      });
-      expect(alignment.mark - alignment.label).toBeCloseTo(1, 1);
-      expect(alignment.chevron - alignment.label).toBeCloseTo(1, 1);
-      await expect(page.locator('#coordinator-open > span').first()).toHaveText('workers');
-      await expect(page.locator('#coordinator-open')).not.toContainText('Idle');
-      const fills = await slots.locator('i').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
-      expect(fills[1]).toBe('rgba(0, 0, 0, 0)');
-      if (state === 'working') expect(fills[0]).not.toBe(fills[1]);
+      expect(await page.locator('#coordinator-worker-status').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
       for (const [selector, rect] of [['#session-swipe', dots], ['#coordinator-open', box]]) {
         expect(await page.evaluate(([selector, x, y]) => document.querySelector(selector).contains(document.elementFromPoint(x, y)),
           [selector, rect.x + rect.width / 2, rect.y + rect.height / 2])).toBe(true);
       }
-      await expect(page.locator('#coordinator-worker-attention')).toBeVisible({ visible: ['waiting', 'unknown'].includes(state) });
-      await expect(page.locator('#coordinator-open')).toHaveAccessibleName(/workers.*2 total/);
       expect(await page.locator('#coordinator-open').evaluate(node => {
         const pill = getComputedStyle(node, '::before');
         return parseFloat(pill.height) + parseFloat(pill.borderTopWidth) + parseFloat(pill.borderBottomWidth);
@@ -130,6 +114,10 @@ test('worker sheet scopes history and images without disturbing the live parent'
     client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
     await expect(page.locator('#coordinator-worker-summary')).toHaveText(summary);
   }
+  parent.coordination.tasks = [{ ...task, state: 'working' }, { ...task, state: 'waiting' }];
+  client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
+  await expect(page.locator('#coordinator-worker-status')).toHaveText('1 needs an answer');
+  await expect(page.locator('#coordinator-open')).toHaveAccessibleName('2 workers 1 working · 1 needs an answer');
   parent.coordination.tasks = [task];
   await page.setViewportSize({ width: 390, height: 844 });
   for (const colorScheme of ['light', 'dark']) {
@@ -137,8 +125,8 @@ test('worker sheet scopes history and images without disturbing the live parent'
     for (const state of ['completed', 'working']) {
       task.state = state;
       client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
-      await expect(page.locator('#coordinator-worker-slots i')).toHaveCount(1);
-      await expect(page.locator('#coordinator-worker-slots i')).toHaveAttribute('data-working', String(state === 'working'));
+      await expect(page.locator('#coordinator-worker-count')).toHaveText('1 worker');
+      await expect(page.locator('#coordinator-worker-status')).toHaveText(state === 'working' ? '1 working' : '');
       await page.screenshot({ path: info.outputPath(`single-worker-${colorScheme}-${state}.png`) });
     }
   }
@@ -338,12 +326,11 @@ test('worker sheet scopes history and images without disturbing the live parent'
   parent.coordination.tasks = [...Array.from({ length: 10 }, (_, i) => ({ ...task, id: 'old-' + i, state: 'completed' })), { ...task, state: 'working' }];
   client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
   await page.setViewportSize({ width: 320, height: 740 });
-  await expect(page.locator('#coordinator-worker-slots i')).toHaveCount(8);
-  await expect(page.locator('#coordinator-worker-slots i[data-working=true]')).toHaveCount(1);
-  await expect(page.locator('#coordinator-worker-slots > span')).toHaveText('+3');
-  await expect(page.locator('#coordinator-open')).toHaveAccessibleName(/11 total.*1 working/);
+  await expect(page.locator('#coordinator-worker-count')).toHaveText('11 workers');
+  await expect(page.locator('#coordinator-worker-status')).toHaveText('1 working');
+  await expect(page.locator('#coordinator-open')).toHaveAccessibleName('11 workers 1 working');
   expect((await page.locator('#coordinator-open').boundingBox()).width).toBeLessThan(200);
-  await page.screenshot({ path: info.outputPath('worker-slots-history.png') });
+  await page.screenshot({ path: info.outputPath('worker-count-history.png') });
   await page.locator('#coordinator-open').tap();
   await expect(page.locator('.coordinator-sheet')).toHaveCSS('transform', 'none');
   for (const height of [740, 510]) {
@@ -361,7 +348,6 @@ test('worker sheet scopes history and images without disturbing the live parent'
   parent.coordination.tasks = [];
   client.send(JSON.stringify({ type: 'snapshot', sessionId: parent.id, version: ++parentVersion, state: parent }));
   await expect(page.locator('#coordinator-context')).toBeHidden();
-  await expect(page.locator('#coordinator-worker-slots i')).toHaveCount(0);
   await expect(page.locator('#session-swipe')).toHaveCSS('height', '28px');
   expect(errors).toEqual([]);
 });

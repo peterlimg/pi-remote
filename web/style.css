@@ -1114,18 +1114,16 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
 }
 .session-details > .coordinator-menu { width: 100%; padding: 8px; background: transparent; color: var(--text); text-align: left; font-size: 14px; font-weight: 400; }
 .coordinator-context { flex-shrink: 0; width: fit-content; max-width: min(var(--content-width), calc(100% - 32px)); margin: 0 auto; }
-#coordinator-open { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px; border-radius: 22px; background: transparent; color: var(--text); font-size: 12px; line-height: 16px; font-weight: 500; text-align: left; }
+#coordinator-open { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 10px 10px 10px 14px; border-radius: 22px; background: transparent; color: var(--text); font-size: 13px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 /* Keep a 44px touch target around the smaller visible pill. */
 #coordinator-open::before { content: ''; position: absolute; z-index: -1; inset: 6px 0; border-radius: 22px; pointer-events: none; }
-#coordinator-open > span:first-child { flex-shrink: 0; }
-#coordinator-worker-slots { display: flex; align-items: center; gap: 2px; height: 16px; flex-shrink: 0; }
-#coordinator-worker-slots i { width: 8px; height: 4px; border: 1px solid var(--muted); border-radius: 2px; }
-#coordinator-worker-slots i[data-working=true] { background: var(--working); border-color: var(--working); }
-#coordinator-worker-slots > span { margin-left: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
-#coordinator-worker-attention { color: var(--warning); font-weight: 700; }
+#coordinator-worker-count { white-space: nowrap; }
+#coordinator-worker-status:empty { display: none; }
+#coordinator-worker-status { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#coordinator-worker-status::before { content: '·'; margin-right: 8px; color: var(--muted); }
+#coordinator-worker-status.working { color: var(--working); }
+#coordinator-worker-status.attention { color: var(--warning); }
 #coordinator-open > svg { flex-shrink: 0; color: var(--muted); }
-/* Lower the markers to the lowercase lettering's optical center. */
-#coordinator-open > :is(#coordinator-worker-slots, svg) { transform: translateY(1px); }
 #coordinator-task-list { display: grid; gap: 8px; }
 .coordinator-worker { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--glass-edge); border-radius: 16px; background: light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .28)); color: var(--text); text-align: left; font-weight: 400; }
 .coordinator-worker > span { flex: 1; min-width: 0; }
