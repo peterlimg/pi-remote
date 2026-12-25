@@ -24,7 +24,7 @@ test('image commands allow image-only input and enforce format, count and total 
   }
   const full = { ...image, data: Buffer.alloc(MAX_IMAGE_BYTES).toString('base64') };
   assert.equal(validateCommand({ ...command, images: [full] }).images[0].data, full.data);
-  assert.throws(() => validateCommand({ ...command, images: [full, image] }), /2 MB/);
+  assert.throws(() => validateCommand({ ...command, images: [full, image] }), /10 MB/);
   assert.throws(() => validateCommand({ ...command, text: '/new' }), /slash command/);
   assert.throws(() => validateCommand({ ...command, images: [] }), /Enter a message/);
   assert.throws(() => validateCommand({ ...command, text: 'x'.repeat(50001) }), /50000/);

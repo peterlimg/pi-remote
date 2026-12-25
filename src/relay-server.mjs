@@ -81,7 +81,7 @@ export async function startRelay({ hostToken, clientToken, publicUrl, port = 878
               else if (packet.type === 'data' && typeof packet.data === 'string') {
                 const client = clients.get(packet.id);
                 if (client?.readyState === 1) {
-                  if (client.bufferedAmount > 8 * 1024 * 1024) client.close(1013, 'Slow connection');
+                  if (client.bufferedAmount > MAX_WS_PAYLOAD) client.close(1013, 'Slow connection');
                   else client.send(packet.data);
                 }
               } else if (packet.type === 'close') clients.get(packet.id)?.close(1012, 'Computer closed channel');

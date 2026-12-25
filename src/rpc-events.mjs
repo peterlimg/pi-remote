@@ -10,7 +10,7 @@ const aggregateEvents = { messages: 'agent_end', toolResults: 'turn_end' };
 // Completion arrays repeat message_end records. Validate them without retaining them;
 // keep individual messages, RPC responses, and lifecycle metadata unchanged.
 export class RpcEvents {
-  constructor(onValue, max = 8 * 1024 * 1024) {
+  constructor(onValue, max = 16 * 1024 * 1024) {
     this.onValue = onValue; this.max = max; this.decoder = new StringDecoder('utf8');
     this.parse = undefined;
   }

@@ -15,7 +15,7 @@ test('image-heavy completion keeps the worker alive and individual images intact
   await until(() => faults.length || events.some(event => event.type === 'agent_settled'));
   assert.deepEqual(faults, []);
   assert.equal(events.filter(event => event.type === 'message_end').length, 3);
-  for (const event of events.filter(event => event.type === 'message_end')) assert.equal(event.message.content[1].data.length, 3 * 1024 * 1024);
+  for (const event of events.filter(event => event.type === 'message_end')) assert.equal(event.message.content[1].data.length, 9 * 1024 * 1024);
   assert.deepEqual(events.find(event => event.type === 'agent_end'), { type: 'agent_end', willRetry: false });
   assert.equal(events.find(event => event.type === 'turn_end').toolResults, undefined);
   await worker.request('get_state');

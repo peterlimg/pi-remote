@@ -12,7 +12,8 @@ import { CommandJournal, validateCommand, commandList, modelList } from '../src/
 import { ensureHost, stopHost, hostStatus, handoffSession } from '../src/control.mjs';
 import { pairingUrl, pairingQr, pairingLines, mobileUrl, requestPairingCode } from '../src/pairing.mjs';
 import { progressWidget, wakeHint, connectionScreen, opentunnelInstalled, installOpentunnel, openTunnel, deploymentScreen, checkRelay, progress, relayGone, fullScreen } from '../src/setup.mjs';
-import { TASK_EVENT_PREFIX } from '../src/shared.mjs';
+import { MAX_WS_PAYLOAD, TASK_EVENT_PREFIX } from '../src/shared.mjs';
+import { MAX_IMAGE_BYTES } from '../web/images.js';
 
 export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {}) {
   let ctx: any, socket: any, state: any, lock: any;
@@ -99,7 +100,7 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
   const connect = (epoch: number) => {
     if (stopped || !enabled || generation !== epoch) return;
     const config = loadConfig();
-    const ws = new WebSocket('ws://127.0.0.1:' + config.port + '/bridge', { maxPayload: 4 * 1024 * 1024 });
+    const ws = new WebSocket('ws://127.0.0.1:' + config.port + '/bridge', { maxPayload: MAX_WS_PAYLOAD });
     socket = ws;
     ws.on('open', () => {
       if (generation !== epoch || stopped) { ws.close(); return; }
@@ -260,6 +261,7 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
       state = initialState({ id, file, piSessionId: ctx.sessionManager.getSessionId(),
         cwd: ctx.cwd, title: pi.getSessionName?.() || 'Pi · ' + ctx.cwd.split('/').pop(), instanceId });
       state.supportsImages = true;
+      state.maxImageBytes = MAX_IMAGE_BYTES;
       // Terminal Pi shares the UI context but has no status event like RPC.
       if (ctx.hasUI && pi.getCommands?.().some((command: any) => command.name === 'fast')) {
         const ui = ctx.ui, setStatus = ui.setStatus, session = state;

@@ -1,6 +1,8 @@
+import { IMAGE_BUDGET, MAX_IMAGES } from './images.js';
+
 export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 export const VIDEO_CHUNK_BYTES = 256 * 1024;
-export const VIDEO_LIMIT = 'Attach up to 4 images or videos. Images: 2 MB total. Videos: 500 MB each.';
+export const VIDEO_LIMIT = `Attach up to ${MAX_IMAGES} images or videos. Images: ${IMAGE_BUDGET}. Videos: 500 MB each.`;
 
 export function isVideo(file) {
   return /^video\/[a-z0-9.+-]+$/i.test(file.type) ||

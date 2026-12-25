@@ -249,9 +249,9 @@ test('image picker previews, removes and preserves session drafts until acknowle
   expect(commands.map(p => ({ sessionId: p.sessionId, command: p.command }))).toEqual(
     ['What is in this image?', ''].map(text => ({ sessionId: 'Alpha', command: { type: 'prompt', text,
       images: [{ type: 'image', mimeType: file.mimeType, data: png.toString('base64') }] } })));
-  for (const files of [Array(5).fill(file), { ...file, buffer: Buffer.alloc(2 * 1024 * 1024 + 1) }, { ...file, mimeType: 'image/svg+xml' }]) {
+  for (const files of [Array(5).fill(file), { ...file, buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }, { ...file, mimeType: 'image/svg+xml' }]) {
     await page.locator('#image-files').setInputFiles(files);
-    await expect(page.locator('#notice')).toContainText('Attach up to 4 images, 2 MB total');
+    await expect(page.locator('#notice')).toContainText('Attach up to 4 images, 10 MB total');
     await expect(page.locator('#attachments')).toBeHidden();
   }
   await page.locator('#image-files').setInputFiles([file, { ...file, name: 'second.png' }]);
@@ -270,6 +270,7 @@ test('image picker previews, removes and preserves session drafts until acknowle
 test('attached images upload before send and send by ID', async ({ page }) => {
   const state = { id: 'staged', title: 'Staged upload', cwd: '/project', status: 'idle', messages: [] };
   const commands = [];
+  const screenshot = Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)]);
   let uploaded;
   await page.routeWebSocket('**/ws', ws => ws.onMessage(raw => {
     const packet = JSON.parse(raw);
@@ -280,7 +281,7 @@ test('attached images upload before send and send by ID', async ({ page }) => {
       ws.send(JSON.stringify({ type: 'snapshot', sessionId: state.id, version: 0, state }));
       ws.send(JSON.stringify({ type: 'response', id: packet.id, ok: true }));
     } else if (packet.op === 'upload') {
-      expect(packet.image).toEqual({ type: 'image', mimeType: 'image/png', data: png.toString('base64') });
+      expect(packet.image).toEqual({ type: 'image', mimeType: 'image/png', data: screenshot.toString('base64') });
       uploaded = () => ws.send(JSON.stringify({ type: 'response', id: packet.id, ok: true, value: { uploadId: 'up-1' } }));
     } else if (packet.op === 'command') {
       commands.push(packet.command);
@@ -289,7 +290,7 @@ test('attached images upload before send and send by ID', async ({ page }) => {
   }));
   await page.goto('/#token=browser-test-token-only-123456789012345');
   await page.getByRole('button', { name: /Staged upload/ }).click();
-  await page.locator('#image-files').setInputFiles(file);
+  await page.locator('#image-files').setInputFiles({ ...file, buffer: screenshot });
   await expect(page.getByLabel('Uploading')).toBeVisible();
   await expect.poll(() => !!uploaded).toBe(true);
   uploaded();

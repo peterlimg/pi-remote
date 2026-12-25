@@ -1,8 +1,8 @@
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 export const MAX_IMAGES = 4;
-// Keep base64 plus prompt and relay envelopes below the 4 MiB WebSocket limit.
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-export const IMAGE_LIMIT = 'Attach up to 4 images, 2 MB total. Use JPEG, PNG, GIF or WebP.';
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_BUDGET = `${MAX_IMAGE_BYTES / 1024 / 1024} MB total`;
+export const IMAGE_LIMIT = `Attach up to ${MAX_IMAGES} images, ${IMAGE_BUDGET}. Use JPEG, PNG, GIF or WebP.`;
 
 export function validateImages(images = []) {
   if (!Array.isArray(images) || images.length > MAX_IMAGES) throw new Error(IMAGE_LIMIT);

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, chmodSync, openSync, closeSync 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { writeFileAtomic } from './shared.mjs';
+import { MAX_WS_PAYLOAD, writeFileAtomic } from './shared.mjs';
 
 export const dataDir = () => process.env.PI_REMOTE_HOME || join(homedir(), '.pi', 'remote');
 export function secret() { return randomBytes(32).toString('base64url'); }
@@ -64,7 +64,7 @@ export function parseObject(raw) {
 }
 export function send(ws, value) {
   if (ws.readyState !== 1) return false;
-  if (ws.bufferedAmount > 8 * 1024 * 1024) { ws.close(1013, 'Slow connection; reconnect'); return false; }
+  if (ws.bufferedAmount > MAX_WS_PAYLOAD) { ws.close(1013, 'Slow connection; reconnect'); return false; }
   ws.send(JSON.stringify(value));
   return true;
 }

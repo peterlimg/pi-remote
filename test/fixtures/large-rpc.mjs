@@ -7,14 +7,14 @@ const parser = new JsonLines(command => {
     return;
   }
   if (command.type === 'oversized') {
-    out({ type: 'message_end', message: { role: 'assistant', content: 'x'.repeat(9 * 1024 * 1024) } });
+    out({ type: 'message_end', message: { role: 'assistant', content: 'x'.repeat(17 * 1024 * 1024) } });
     return;
   }
   out({ id: command.id, type: 'response', success: true });
   if (command.type !== 'prompt') return;
   out({ type: 'agent_start' });
   const messages = Array.from({ length: 3 }, (_, i) => ({ role: 'toolResult', toolName: 'read', toolCallId: String(i), timestamp: i,
-    content: [{ type: 'text', text: 'preview ' + i }, { type: 'image', mimeType: 'image/png', data: 'a'.repeat(3 * 1024 * 1024) }] }));
+    content: [{ type: 'text', text: 'preview ' + i }, { type: 'image', mimeType: 'image/png', data: 'a'.repeat(9 * 1024 * 1024) }] }));
   for (const message of messages) out({ type: 'message_end', message });
   // Reordered keys ensure projection does not depend on Pi's serialization order.
   out({ toolResults: messages, type: 'turn_end', message: { role: 'assistant', content: [] } });

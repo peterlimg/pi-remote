@@ -1,12 +1,18 @@
 // Browser counterpart of src/e2e.mjs: AES-256-GCM with per-channel HKDF keys.
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const base64 = bytes => {
+  if (bytes.toBase64) return bytes.toBase64();
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
 };
-const bytes = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
-const urlBytes = text => bytes(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - text.length % 4) % 4));
+export function decodeBase64(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+  const binary = atob(text), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+const urlBytes = text => decodeBase64(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - text.length % 4) % 4));
 const urlBase64 = value => base64(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const iv = n => { const value = new Uint8Array(12); new DataView(value.buffer).setBigUint64(4, BigInt(n)); return value; };
 
@@ -36,7 +42,7 @@ export async function channel(key, clientNonce, hostNonceText) {
     },
     open(frame) {
       const n = received++;
-      return opening = opening.then(() => crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv(n) }, openKey, bytes(frame)))
+      return opening = opening.then(() => crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv(n) }, openKey, decodeBase64(frame)))
         .then(data => decoder.decode(data));
     }
   };

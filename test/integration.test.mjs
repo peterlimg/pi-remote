@@ -8,6 +8,7 @@ import { connect } from 'node:net';
 import { once } from 'node:events';
 import { startHost } from '../src/host.mjs';
 import { loadConfig } from '../src/config.mjs';
+import { e2eKey } from '../src/e2e.mjs';
 import { acquireLock, sessionKey } from '../src/locks.mjs';
 import { socket, until, delay } from './helpers.mjs';
 import { VIDEO_CHUNK_BYTES, videoMessage } from '../web/videos.js';
@@ -270,7 +271,7 @@ test('actual extension registers, reattaches after host restart and releases own
     { name: 'model', description: 'Switch model for this session', source: 'remote' },
     { name: 'compact', description: 'Summarize earlier messages to free context', source: 'remote' }
   ]);
-  const client = await socket('ws://127.0.0.1:' + config.port + '/ws', config.clientToken, 'http://127.0.0.1:' + config.port);
+  const client = await socket('ws://127.0.0.1:' + config.port + '/ws', config.clientToken, 'http://127.0.0.1:' + config.port, e2eKey(config));
   t.after(() => client.ws.terminate());
   assert.deepEqual((await client.request('models', { sessionId: id })).value, { current: 'test/first', models: [
     { provider: 'test', id: 'first', name: 'First' }, { provider: 'test', id: 'org/second', name: 'Second' }
@@ -306,13 +307,17 @@ test('actual extension registers, reattaches after host restart and releases own
     await assert.rejects(() => host.service.command(id, randomUUID(), { type: 'prompt', text }), /terminal|Choose a command/);
   }
   assert.equal(prompts.length, sent);
-  // Above the old 1 MiB bridge limit, below the shared 2 MiB attachment budget.
-  const images = [{ type: 'image', mimeType: 'image/png', data: Buffer.alloc(1200000).toString('base64') }];
+  const images = [{ type: 'image', mimeType: 'image/png', data: Buffer.alloc(10 * 1024 * 1024).toString('base64') }];
   const imageCommand = { type: 'prompt', text: 'Look here', images };
-  host.service.live.get(id).state.supportsImages = false;
+  const bridge = host.service.live.get(id).state;
+  bridge.supportsImages = false;
   assert.match((await host.service.command(id, randomUUID(), imageCommand)).error, /Restart this Pi terminal/);
   assert.equal(prompts.length, sent);
-  host.service.live.get(id).state.supportsImages = true;
+  bridge.supportsImages = true;
+  const limit = bridge.maxImageBytes;
+  delete bridge.maxImageBytes;
+  assert.match((await host.service.command(id, randomUUID(), imageCommand)).error, /Restart this Pi terminal/);
+  bridge.maxImageBytes = limit;
   assert.equal((await client.request('command', { sessionId: id, command: imageCommand })).value.ok, true);
   assert.deepEqual(prompts.at(-1), { text: [{ type: 'text', text: 'Look here' }, ...images], options: { deliverAs: 'steer', expandPromptTemplates: true } });
   const { uploadId } = (await client.request('upload', { image: images[0] })).value;

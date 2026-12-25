@@ -179,7 +179,12 @@ export class BridgeSession extends LiveSession {
   }
   dispatch(command, requestId) {
     if (!this.socket || this.socket.readyState !== 1) throw new Error('Session is not connected. Resume a saved session first.');
-    if (command.images?.length && !this.state.supportsImages) throw new Error('Restart this Pi terminal to enable image uploads.');
+    if (command.images?.length) {
+      const bytes = command.images.reduce((sum, image) => sum + Buffer.byteLength(image.data, 'base64'), 0);
+      if (!this.state.supportsImages || bytes > (this.state.maxImageBytes ?? 2 * 1024 * 1024)) {
+        throw new Error('Restart this Pi terminal to enable larger image uploads.');
+      }
+    }
     const responseId = randomUUID();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

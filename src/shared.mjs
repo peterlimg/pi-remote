@@ -8,8 +8,9 @@ export const EXTENSION_INPUT = 'pi-remote-extension-input';
 export const TASK_EVENT_PREFIX = '[Pi Remote task events]\n';
 export const ASSISTANT_EVENT_PREFIX = '[Pi Remote session events]\n';
 export const CLAUDE_SDK_CHECKPOINT = 'claude-sdk-checkpoint';
-export const MAX_WS_PAYLOAD = 6 * 1024 * 1024;
-export const RELAY_PROTOCOL = 3;
+// A 10 MiB image is base64-encoded twice on encrypted connections, plus JSON and prompt text.
+export const MAX_WS_PAYLOAD = 20 * 1024 * 1024;
+export const RELAY_PROTOCOL = 4;
 
 export function canonical(file) {
   const absolute = resolve(file);

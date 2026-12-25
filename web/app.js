@@ -7,7 +7,7 @@ import { createPushController } from './push.js';
 import { createActivityDebugger } from './activity-debug.js';
 import { createImageViewer } from './image-viewer.js';
 import { renderDiagrams } from './diagrams.js';
-import { hello, channel, validKey } from './e2e.js';
+import { hello, channel, validKey, decodeBase64 } from './e2e.js';
 function refreshDiagramTheme() {
   if (!document.querySelector('code.language-mermaid')) return;
   const state = cache.get(selected);
@@ -1211,7 +1211,7 @@ function loadThreadImage(image) {
       const value = await request('image', { sessionId: image.sessionId, imageId: image.id });
       const [data] = validateImages([value]);
       if (threadImages.get(image.key) !== image) return;
-      const bytes = Uint8Array.from(atob(data.data), char => char.charCodeAt(0));
+      const bytes = decodeBase64(data.data);
       showThreadImage(image, new Blob([bytes], { type: data.mimeType }));
     } catch (error) {
       image.button.textContent = 'Image unavailable. Retry'; image.button.title = error.message;
