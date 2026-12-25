@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { codemodeTrace, cleanMessage, shown, textContent, takeText, noteTaskTiming, lastPromptTime, EXTENSION_INPUT } from './catalog.mjs';
 import { sessionTitle } from './session-title.mjs';
+import { ASTRA_PERSISTENT } from './shared.mjs';
 import { taskText } from '../web/protocol.js';
 
 // Whether a run is active, kept off the wire. Terminal dialogs also open while idle.
@@ -50,6 +51,10 @@ export function applyUsageStatus(state, text) {
 }
 export function applyEvent(state, event) {
   if (event.type === 'extension_ui_request') {
+    if (event.method === 'setStatus' && event.statusKey === ASTRA_PERSISTENT) {
+      state.persistentMode = event.statusText === 'Persistent' ? true : event.statusText === 'Off' ? false : undefined;
+      state.revision++;
+    }
     if (event.method === 'setStatus' && event.statusKey === 'usage') applyUsageStatus(state, event.statusText);
     if (event.method === 'setStatus' && event.statusKey === EXTENSION_INPUT && event.statusText) noteExtensionInput(state, event.statusText);
     return refreshStatus(state);

@@ -13,12 +13,18 @@ import { socket, until } from './helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pi-terminal-handoff-'));
 const entry = process.env.PI_REMOTE_SMOKE_PI_ENTRY || resolve('node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
+const astra = ['--model', 'openai-codex/gpt-6.3-astra', '--thinking', 'high'];
 const extension = resolve('extension/index.ts'), fixture = join(dir, 'fixture.ts');
 const proof = join(dir, 'proof.json'), holding = join(dir, 'holding'), release = join(dir, 'release');
 writeFileSync(fixture, `import { writeFileSync, existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 export default function(pi) {
   pi.on('project_trust', () => ({ trusted: 'yes' }));
+  pi.registerProvider('openai-codex', {
+    api: 'openai-codex-responses', apiKey: 'fixture', baseUrl: 'http://127.0.0.1:1',
+    models: [{ id: 'gpt-6.3-astra', name: 'Astra fixture', reasoning: true, input: ['text'],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 272000, maxTokens: 1000 }]
+  });
   pi.on('input', event => {
     if (event.text !== 'handoff proof') return;
     writeFileSync(${JSON.stringify(proof)}, JSON.stringify({ pid: process.pid, source: event.source }));
@@ -37,7 +43,7 @@ for (const name of ['terminal-agent', 'worker-agent']) mkdirSync(join(dir, name)
 const config = loadConfig(dir);
 const host = await startHost({ dir, config, port: 0, roots: [dir], relayUrl: '', publicUrl: 'http://127.0.0.1:1',
   workerOptions: { bin: '/usr/bin/env', prefix: ['PI_REMOTE_HOME=' + dir, 'PI_REMOTE_PORT=', 'PI_REMOTE_PUBLIC_URL=',
-    'PI_CODING_AGENT_DIR=' + join(dir, 'worker-agent'), process.execPath, entry, '--no-extensions', '-e', extension, '-e', fixture] } });
+    'PI_CODING_AGENT_DIR=' + join(dir, 'worker-agent'), process.execPath, entry, ...astra, '--no-extensions', '-e', extension, '-e', fixture] } });
 config.port = host.http.address().port;
 writeFileSync(join(dir, 'config.json'), JSON.stringify(config), { mode: 0o600 });
 const file = join(dir, 'session.jsonl'), id = sessionKey(file);
@@ -51,7 +57,7 @@ const original = readFileSync(file, 'utf8'), terminals = [];
 const client = await socket('ws://127.0.0.1:' + config.port + '/ws', config.clientToken, 'http://127.0.0.1:' + config.port);
 const owner = () => JSON.parse(readFileSync(join(dir, 'locks', id + '.json'), 'utf8'));
 const startTerminal = async (sessionFile = file) => {
-  const child = spawn(process.execPath, [entry, '--mode', 'rpc', '--session', sessionFile, '--no-extensions', '-e', extension, '-e', fixture],
+  const child = spawn(process.execPath, [entry, ...astra, '--mode', 'rpc', '--session', sessionFile, '--no-extensions', '-e', extension, '-e', fixture],
     { cwd: dir, env: { ...process.env, PI_REMOTE_WORKER: '', PI_REMOTE_HOME: dir, PI_REMOTE_PORT: '', PI_REMOTE_PUBLIC_URL: '',
       PI_REMOTE_RELAY_URL: '', PI_CODING_AGENT_DIR: join(dir, 'terminal-agent') }, stdio: ['pipe', 'pipe', 'pipe'] });
   const messages = [], parser = new JsonLines(message => messages.push(message));
@@ -72,6 +78,8 @@ const stopTerminal = async terminal => {
 };
 try {
   assert.equal((await client.request('resume', { sessionId: id })).value.ok, true);
+  const effort = level => host.service.command(id, randomUUID(), { type: 'setThinkingLevel', level });
+  assert.deepEqual(await effort('persistent'), { ok: true, value: { thinkingLevel: 'high', persistentMode: true } });
   const worker = host.service.live.get(id).worker, before = owner();
   const handoffUrl = 'http://127.0.0.1:' + config.port + '/_pi/handoff';
   const headers = { Authorization: 'Bearer ' + config.bridgeToken, 'X-Pi-Remote-Session': id };
@@ -89,6 +97,9 @@ try {
   await until(() => host.service.live.get(id)?.socket);
   assert.equal(worker.closed, true, 'The old writer must exit before the Mac owns the session');
   assert.equal(host.service.managedSessions.length, 0);
+  assert.equal(host.service.read(id).persistentMode, true, 'Persistent mode survives transfer to the terminal');
+  assert.equal((await effort('high')).ok, true);
+  await until(() => host.service.read(id).persistentMode === false);
   assert.equal(host.service.read(id).fastMode, true, 'The terminal reported codex fast at startup');
   assert.equal((await client.request('command', { sessionId: id, command: { type: 'prompt', text: '/fast' } })).value.ok, true);
   await until(() => host.service.read(id).fastMode === false);
@@ -107,6 +118,7 @@ try {
   await until(() => host.service.live.get(id)?.resumable);
 
   assert.equal((await host.service.resume(id, randomUUID())).ok, true);
+  assert.equal(host.service.read(id).persistentMode, false, 'Choosing the underlying effort clears Persistent on resume');
   const busyWorker = host.service.live.get(id).worker;
   assert.equal((await host.service.command(id, randomUUID(), { type: 'prompt', text: '/hold-handoff' })).ok, true);
   await until(() => existsSync(holding));

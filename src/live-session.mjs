@@ -5,6 +5,7 @@ import { lastPromptTime } from './catalog.mjs';
 import { sessionTitle } from './session-title.mjs';
 import { acquireSessionLock } from './locks.mjs';
 import { RpcWorker } from './rpc.mjs';
+import { ASTRA_PERSISTENT } from './shared.mjs';
 import { send } from './config.mjs';
 import { createSessionLifecycle } from './session-lifecycle.mjs';
 
@@ -20,6 +21,7 @@ class LiveSession {
     const result = await this.dispatch(command, requestId);
     if (command.type === 'setModel' || command.type === 'setThinkingLevel') {
       this.update({ ...(command.type === 'setModel' ? { model: result.model, modelName: result.modelName, contextUsage: undefined } : {}),
+        ...(command.type === 'setThinkingLevel' && this.state.persistentMode !== undefined ? { persistentMode: !!result.persistentMode } : {}),
         thinkingLevel: result.thinkingLevel });
     }
     return result;
@@ -99,6 +101,17 @@ export class WorkerSession extends LiveSession {
     if (!worker) throw new Error('Session is not connected. Resume a saved session first.');
     if (['prompt', 'steer', 'followUp', 'taskEvent'].includes(command.type) && !command.text.trimStart().startsWith('/')) {
       this.advance({ type: 'request_started' });
+    }
+    if (command.type === 'setThinkingLevel' && (command.level === 'persistent' || this.state.persistentMode)) {
+      const active = command.level === 'persistent';
+      if (this.state.persistentMode === undefined) throw new Error('Persistent mode requires GPT-6.3 Astra on OpenAI Codex.');
+      const { commands } = await worker.request('get_commands');
+      if (!commands.some(item => item.name === ASTRA_PERSISTENT && item.source === 'extension')) {
+        throw new Error('Reload Pi Remote to enable Persistent mode.');
+      }
+      await worker.request('prompt', { message: '/' + ASTRA_PERSISTENT + (active ? ' on' : ' off'), streamingBehavior: 'steer' });
+      if (this.state.persistentMode !== active) throw new Error('Pi did not confirm the Persistent mode change.');
+      if (active) return { thinkingLevel: this.state.thinkingLevel, persistentMode: true };
     }
     try { return await worker.command(command); }
     catch (error) {

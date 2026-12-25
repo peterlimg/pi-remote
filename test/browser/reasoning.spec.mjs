@@ -23,8 +23,9 @@ test('separate model and effort controls preserve one-tap selection, drafts and 
         finish = error => {
           if (error) { reply(error, false); return; }
           const state = states.find(s => s.id === p.sessionId);
-          state.thinkingLevel = p.command.level === 'max' ? 'high' : p.command.level;
-          snapshot(state); reply({ thinkingLevel: state.thinkingLevel });
+          if (state.persistentMode !== undefined) state.persistentMode = p.command.level === 'persistent';
+          if (!state.persistentMode) state.thinkingLevel = p.command.level === 'max' ? 'high' : p.command.level;
+          snapshot(state); reply({ thinkingLevel: state.thinkingLevel, persistentMode: state.persistentMode });
         };
       }
     });
@@ -48,6 +49,7 @@ test('separate model and effort controls preserve one-tap selection, drafts and 
   await expect(dialog).toBeFocused();
   expect(await dialog.evaluate(node => node.matches(':modal'))).toBe(true);
   await expect(picker.getByRole('button', { pressed: true })).toHaveText('HighCurrent');
+  await expect(picker.getByRole('button', { name: 'Persistent' })).toHaveCount(0);
   await expect(page.getByRole('searchbox', { name: 'Search models' })).toBeHidden();
   const bounds = await picker.boundingBox();
   expect(bounds.x).toBe(0);
@@ -100,7 +102,23 @@ test('separate model and effort controls preserve one-tap selection, drafts and 
   await page.getByRole('button', { name: /Alpha/ }).click();
   await expect(effort).toHaveText('Low');
   await expect(page.locator('#prompt')).toHaveValue('Keep this draft');
-  await effort.click();
+  Object.assign(states[0], { model: 'openai-codex/gpt-6.3-astra', persistentMode: false }); snapshot(states[0]);
+  await expect(model).toHaveAccessibleName('Switch model: gpt-6.3-astra');
+  await effort.tap();
+  await picker.getByRole('button', { name: 'Persistent' }).tap();
+  await expect.poll(() => commands.length).toBe(4);
+  finish();
+  await expect(effort).toHaveText('Persistent');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const label = page.locator('#reasoning-value');
+  expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await effort.tap();
+  await expect(picker.getByRole('button', { pressed: true })).toHaveText('PersistentCurrent');
+  await picker.getByRole('button', { name: 'Low' }).tap();
+  await expect.poll(() => commands.length).toBe(5);
+  finish();
+  await expect(effort).toHaveText('Low');
+  await effort.tap();
   await page.setViewportSize({ width: 320, height: 350 });
   await expect.poll(async () => (await picker.boundingBox()).y).toBeGreaterThanOrEqual(0);
   await expect.poll(() => page.locator('#picker-options').evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
@@ -120,5 +138,5 @@ test('separate model and effort controls preserve one-tap selection, drafts and 
   await expect(effort).toBeDisabled();
   await expect(dialog).toBeHidden();
   expect(commands.map(p => ({ sessionId: p.sessionId, command: p.command }))).toEqual(
-    ['max', 'minimal', 'low'].map(level => ({ sessionId: 'Alpha', command: { type: 'setThinkingLevel', level } })));
+    ['max', 'minimal', 'low', 'persistent', 'low'].map(level => ({ sessionId: 'Alpha', command: { type: 'setThinkingLevel', level } })));
 });

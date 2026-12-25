@@ -195,7 +195,8 @@ let loginLinkError = '', homeScreenLogin = false, homeScreenTimer;
 let swipeTimer, trackingSwipe = false, navigationAnimation, pendingSwipeRender;
 let switchOrder, switchOrigin, headingGesture, headingSwitching = false, headingNudged = false, lastHeadingTap = 0;
 const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-const reasoningLevels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
+const reasoningLevels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', persistent: 'Persistent' };
+const selectedEffort = state => state?.persistentMode ? 'persistent' : state?.thinkingLevel;
 let lastDialog, blankDir, settingsPicker, supportsHistory = false, supportsImages = false, supportsUploads = false, supportsVideos = false, supportsCommandResults = false, allowResume = false, selectedSummary, legacyList;
 let listLimit = 20, searchQuery = '', listMatched = 0, listLoading = true, listError = '', searchTimer, listRequest = 0;
 let assistantId, supportsCoordinator = false, supportsWorkerInspection = false, coordinatorRenderKey, coordinatorLog;
@@ -2364,7 +2365,7 @@ function updateControls() {
     ? state.modelName.replace(/^[^:]+:\s*/, '').replace(/^Claude (SDK )?/, '').replace(/\s*\([^)]*\)$/, '')
     : modelName.replace(/-\d{8}$/, '').replace(/^claude-([a-z]+)-(\d+)(?:-(\d+))?$/,
       (_, family, major, minor) => `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? '.' + minor : ''}`);
-  const effort = changingReasoning.has(selected) ? 'Changing…' : reasoningLevels[state?.thinkingLevel] || state?.thinkingLevel || 'Off';
+  const effort = changingReasoning.has(selected) ? 'Changing…' : reasoningLevels[selectedEffort(state)] || state?.thinkingLevel || 'Off';
   $('model-name').textContent ||= 'Model';
   $('model').title = modelName ? `Switch model: ${modelName}` : 'Choose a model';
   $('model').setAttribute('aria-label', $('model').title);
@@ -2732,8 +2733,10 @@ async function chooseModel(picker, key, keyboard) {
 }
 function openReasoning(id) {
   const picker = openPicker(id, 'reasoning', $('reasoning-control'));
+  const state = cache.get(id), supportsPersistent = state?.persistentMode !== undefined;
   for (const [level, name] of Object.entries(reasoningLevels)) {
-    const current = level === cache.get(id)?.thinkingLevel;
+    if (level === 'persistent' && !supportsPersistent) continue;
+    const current = level === selectedEffort(state);
     const button = el('button', undefined, 'command-option picker-option'); button.type = 'button';
     button.setAttribute('aria-pressed', String(current));
     button.append(el('strong', name, 'picker-option-label'));
@@ -2741,19 +2744,23 @@ function openReasoning(id) {
     button.addEventListener('click', event => chooseReasoning(picker, level, event.detail === 0));
     $('picker-options').append(button);
   }
-  $('picker-help').textContent = '';
+  $('picker-help').textContent = supportsPersistent ? 'Persistent can run for hours and use more of your allowance.' : '';
   if (matchMedia('(pointer: fine)').matches) $('picker-options').querySelector('[aria-pressed=true]')?.focus();
 }
 async function chooseReasoning(picker, level, keyboard) {
   const id = picker.id;
   if (settingsPicker !== picker || changingReasoning.has(id)) return;
-  if (level === cache.get(id)?.thinkingLevel) { closePicker(keyboard); return; }
+  if (level === selectedEffort(cache.get(id))) { closePicker(keyboard); return; }
   changingReasoning.add(id); notice(''); pickerBusy(picker, true, 'Changing reasoning…'); updateControls();
   let applied = false;
   try {
     const result = await request('command', { sessionId: id, command: { type: 'setThinkingLevel', level } });
-    if (cache.has(id)) cache.get(id).thinkingLevel = result.thinkingLevel;
-    if (selected === id && result.thinkingLevel !== level) notice(`This model uses ${result.thinkingLevel} reasoning instead of ${level}.`);
+    const state = cache.get(id);
+    if (state) {
+      state.thinkingLevel = result.thinkingLevel;
+      if (state.persistentMode !== undefined) state.persistentMode = !!result.persistentMode;
+    }
+    if (selected === id && selectedEffort(result) !== level) notice(`This model uses ${selectedEffort(result)} reasoning instead of ${level}.`);
     applied = true;
   } catch (e) {
     if (settingsPicker === picker) pickerBusy(picker, false, e.message === 'Unsupported command'

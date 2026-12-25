@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadConfig, dataDir, send, parseObject, saveConnection } from '../src/config.mjs';
 import { acquireSessionLock, sessionKey } from '../src/locks.mjs';
+import { registerAstraPersistent } from './astra-persistent.mjs';
 import { registerSessionCoordinator } from './session-coordinator.mjs';
 import { branchMessages, lastPromptTime, omittedMessages, usageTotals, EXTENSION_INPUT, takeText } from '../src/catalog.mjs';
 import { initialState, applyEvent, noteExtensionInput } from '../src/state.mjs';
@@ -29,6 +30,7 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
     state.historyTruncated = messages.length > 100;
     state.model = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined; state.modelName = ctx.model?.name;
     state.thinkingLevel = pi.getThinkingLevel?.() ?? ctx.thinkingLevel;
+    state.persistentMode = persistent.mode;
     state.contextUsage = ctx.getContextUsage?.();
     state.revision++;
   };
@@ -51,6 +53,9 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
       }
     }, 80);
   };
+  const persistent = registerAstraPersistent(pi, (mode: boolean | undefined) => {
+    if (state) { state.persistentMode = mode; state.revision++; publish(); }
+  });
   registerSessionTitles(pi, (title: string) => {
     if (state) { state.title = title; state.revision++; publish(); }
   });
@@ -171,6 +176,11 @@ export default function remoteExtension(pi: any, { verifyPhoneLogin }: any = {})
           }
           if (command.type === 'setThinkingLevel') {
             if (!pi.setThinkingLevel || !pi.getThinkingLevel) throw new Error('Update Pi and reload this terminal to change reasoning effort.');
+            if (command.level === 'persistent') {
+              persistent.set(ctx, true);
+              return { thinkingLevel: pi.getThinkingLevel(), persistentMode: true };
+            }
+            if (persistent.mode) persistent.set(ctx, false);
             pi.setThinkingLevel(command.level);
             state.thinkingLevel = pi.getThinkingLevel(); state.revision++; publish();
             return { thinkingLevel: state.thinkingLevel };

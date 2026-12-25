@@ -3,6 +3,7 @@ import { join, dirname, basename, resolve, relative, isAbsolute, sep } from 'nod
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 
+export const ASTRA_PERSISTENT = 'astra-persistent';
 export const EXTENSION_INPUT = 'pi-remote-extension-input';
 export const TASK_EVENT_PREFIX = '[Pi Remote task events]\n';
 export const ASSISTANT_EVENT_PREFIX = '[Pi Remote session events]\n';

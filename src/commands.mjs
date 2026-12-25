@@ -2,14 +2,14 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, openSync, closeSync } from 'node:fs';
 import { ensureDir } from './config.mjs';
-import { writeFileAtomic } from './shared.mjs';
+import { ASTRA_PERSISTENT, writeFileAtomic } from './shared.mjs';
 import { validateImages } from '../web/images.js';
 
 // Pi handles these in its interactive editor, not in sendUserMessage/RPC prompt.
 const terminalCommands = new Set('login logout llama model thinking scoped-models settings resume new name session tree trust fork clone compact copy export import share reload hotkeys changelog quit'.split(' '));
 export function commandList(commands, includeRemote = false) {
   if (!Array.isArray(commands)) throw new Error('Command discovery is unavailable. Update Pi and restart the terminal.');
-  const list = commands.filter(command => typeof command.name === 'string' && !terminalCommands.has(command.name))
+  const list = commands.filter(command => typeof command.name === 'string' && command.name !== ASTRA_PERSISTENT && !terminalCommands.has(command.name))
     .map(({ name, description, source }) => ({ name, description, source }));
   if (includeRemote) list.push(
     { name: 'new', description: 'Start a new session in this project', source: 'remote' },
@@ -28,7 +28,7 @@ export function validateCommand(command) {
     return { type: 'compact', customInstructions: command.customInstructions?.trim() || undefined };
   }
   if (command?.type === 'setThinkingLevel') {
-    if (!['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(command.level)) throw new Error('Invalid reasoning effort');
+    if (!['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'persistent'].includes(command.level)) throw new Error('Invalid reasoning effort');
     return { type: 'setThinkingLevel', level: command.level };
   }
   if (command?.type === 'setModel') {
