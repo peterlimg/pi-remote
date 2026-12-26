@@ -149,12 +149,18 @@ test('compact composer keeps controls reachable across draft, working and offlin
   await page.screenshot({ path: testInfo.outputPath('composer-working-draft-mobile-dark.png') });
   Object.assign(state, { model: 'openai-codex/gpt-6.3-astra', modelName: 'GPT-6.3 Astra', persistentMode: true });
   snapshot();
-  await expect(page.locator('#model-name')).toHaveText('GPT-6.3 Astra');
+  await expect(page.locator('#model-name')).toHaveText('6.3 Astra');
+  await expect(page.locator('#model')).toHaveAccessibleName('Switch model: GPT-6.3 Astra');
   await expect(page.locator('#reasoning-value')).toHaveText('Persistent');
-  for (const width of [390, 375, 410, 430]) {
+  await page.locator('#prompt').fill('');
+  await expect(page.locator('#abort')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('composer-persistent-mobile-dark.png') });
+  await expect(page.locator('#model-name')).toHaveCSS('white-space', 'nowrap');
+  for (const width of [371, 375, 390, 410, 430]) {
     await page.setViewportSize({ width, height: 500 });
     await rowFits();
   }
+  await page.locator('#prompt').fill('Keep working on the tests');
   delete state.persistentMode;
   delete state.modelName;
   state.model = 'custom/provider/a-very-long-model-name-that-must-not-hide-the-send-button'; state.thinkingLevel = 'xhigh'; snapshot();

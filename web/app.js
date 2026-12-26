@@ -2377,6 +2377,7 @@ function updateControls() {
     : modelName.replace(/-\d{8}$/, '').replace(/^claude-([a-z]+)-(\d+)(?:-(\d+))?$/,
       (_, family, major, minor) => `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? '.' + minor : ''}`);
   const effort = changingReasoning.has(selected) ? 'Changing…' : reasoningLevels[selectedEffort(state)] || state?.thinkingLevel || 'Off';
+  if (state?.persistentMode && state.model === 'openai-codex/gpt-6.3-astra') $('model-name').textContent = '6.3 Astra';
   $('model-name').textContent ||= 'Model';
   $('model').title = modelName ? `Switch model: ${modelName}` : 'Choose a model';
   $('model').setAttribute('aria-label', $('model').title);
