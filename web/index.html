@@ -169,7 +169,12 @@
       <section id="transcript" aria-label="Conversation" tabindex="0" hidden>
         <div id="agent-activity" role="status" hidden>
           <span class="activity-glyph" aria-hidden="true"></span>
-          <span class="sr-only">Working…</span><span class="activity-text" aria-hidden="true"><span id="activity-label">Working…</span><span id="activity-time" aria-hidden="true" hidden></span></span></div>
+          <span class="sr-only">Working…</span>
+          <div class="activity-text">
+            <span id="activity-label" aria-hidden="true">Working…</span><span id="activity-time" aria-hidden="true" hidden></span>
+            <div id="compaction-hint" class="hint" hidden>Summarizing earlier messages. New messages will wait.</div>
+          </div>
+        </div>
       </section>
       <div id="dock" class="dock">
       <section id="dialog" class="dialog" aria-labelledby="dialog-title" hidden></section>

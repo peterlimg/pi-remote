@@ -2007,6 +2007,7 @@ function updateActivity() {
   const announcement = statusText || 'Working…';
   const status = activity.querySelector('.sr-only');
   if (status.textContent !== announcement) status.textContent = announcement;
+  activity.querySelector('#compaction-hint').hidden = !compacting;
   activity.hidden = !active;
   if (!active) return;
   const message = state.messages?.findLast(message => message.role === 'assistant');
@@ -2389,7 +2390,6 @@ function updateControls() {
   $('resume').disabled = !connected || (state?.creation ? state.creation.pending : !resumable);
   $('composer-hint').textContent = !connected ? '' :
     state?.creation ? (state.creation.pending ? '' : 'Session did not start. Your draft is kept here.') :
-    live && state.compacting ? 'Summarizing earlier messages. New messages will wait.' :
     state?.status === 'waiting' && !state.dialog ? 'Pi is waiting for input in its terminal.' :
     state && ['saved', 'disconnected'].includes(state.status) ? (resumable ? 'Resume to continue.' : 'Read-only. Enable --allow-resume on your computer after loading the extension in every Pi terminal.') : '';
   $('composer-hint').hidden = !$('composer-hint').textContent;

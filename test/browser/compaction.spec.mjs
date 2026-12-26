@@ -25,7 +25,7 @@ test('compaction explains the wait and clears on retry, cancellation and failure
     await page.locator('#resume').click();
     await expect(page.locator('#status')).toHaveText('idle');
     const activity = page.locator('#agent-activity'), label = page.locator('#activity-label');
-    const hint = page.locator('#composer-hint'), resultFile = join(dir, 'compaction-result.json');
+    const hint = activity.locator('#compaction-hint'), resultFile = join(dir, 'compaction-result.json');
     for (const outcome of [
       { willRetry: true, aborted: false },
       { willRetry: false, aborted: true },
@@ -36,7 +36,8 @@ test('compaction explains the wait and clears on retry, cancellation and failure
       await page.locator('#send').click();
       await expect(label).toHaveText('Compacting conversation…');
       await expect(activity).toBeVisible();
-      await expect(activity).toMatchAriaSnapshot('- status: Compacting conversation…');
+      await expect(activity).toMatchAriaSnapshot('- status: Compacting conversation… Summarizing earlier messages. New messages will wait.');
+      await expect(page.locator('#composer-hint')).toBeHidden();
       await expect(page.locator('#status')).toHaveText('working');
       await expect(hint).toHaveText('Summarizing earlier messages. New messages will wait.');
       await expect(page.locator('#abort')).toBeVisible();
@@ -52,6 +53,8 @@ test('compaction explains the wait and clears on retry, cancellation and failure
           await activity.scrollIntoViewIfNeeded();
           await expect(activity).toBeVisible();
           await expect(hint).toBeVisible();
+          const title = await label.boundingBox(), detail = await hint.boundingBox();
+          expect(detail.y).toBeGreaterThanOrEqual(title.y + title.height);
           expect(await page.locator('body').evaluate(node => node.scrollWidth <= innerWidth)).toBe(true);
           expect(await page.locator('#composer').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
           await page.screenshot({ path: testInfo.outputPath(`compaction-${width}.png`) });
