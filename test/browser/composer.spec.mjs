@@ -112,7 +112,7 @@ test('compact composer keeps controls reachable across draft, working and offlin
       }
     }
     for (const label of await page.locator(state.modelName ? '#model-name, #reasoning-value' : '#reasoning-value').all()) {
-      expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth), await label.textContent()).toBe(true);
+      expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight), await label.textContent()).toBe(true);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   };
@@ -147,6 +147,15 @@ test('compact composer keeps controls reachable across draft, working and offlin
   expect((await page.locator('.composer-settings').boundingBox()).width).toBeCloseTo(settingsWidth, 1);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: testInfo.outputPath('composer-working-draft-mobile-dark.png') });
+  Object.assign(state, { model: 'openai-codex/gpt-6.3-astra', modelName: 'GPT-6.3 Astra', persistentMode: true });
+  snapshot();
+  await expect(page.locator('#model-name')).toHaveText('GPT-6.3 Astra');
+  await expect(page.locator('#reasoning-value')).toHaveText('Persistent');
+  for (const width of [390, 375, 410, 430]) {
+    await page.setViewportSize({ width, height: 500 });
+    await rowFits();
+  }
+  delete state.persistentMode;
   delete state.modelName;
   state.model = 'custom/provider/a-very-long-model-name-that-must-not-hide-the-send-button'; state.thinkingLevel = 'xhigh'; snapshot();
   await page.setViewportSize({ width: 320, height: 568 });
