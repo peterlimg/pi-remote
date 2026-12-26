@@ -1,3 +1,13 @@
+export const personalityKinds = ['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'miso', 'puff', 'moss', 'nim', 'zig', 'stella', 'luna', 'sol', 'orbit', 'comet', 'vega'];
+export const sessionCharacters = [...new Set(['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'idea', 'fix', 'build', 'notes', 'ship', ...personalityKinds])];
+const legacyIcons = ['review', 'research', 'test', 'tidy', 'data', 'guard', 'chat', 'design', 'ops', 'general'];
+
+export function validSessionIcon(choice) {
+  if (choice?.type !== 'custom') return sessionCharacters.includes(choice?.type) || legacyIcons.includes(choice?.type);
+  const icon = choice.icon;
+  return typeof icon === 'string' && icon.length <= 32 && !!icon.trim() && [...new Intl.Segmenter().segment(icon)].length === 1;
+}
+
 export function sessionActivity(item) {
   if (['working', 'waiting', 'starting'].includes(item.status)) return item.status;
   return item.workersWorking > 0 ? 'working' : item.status;

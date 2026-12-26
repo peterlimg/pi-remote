@@ -535,6 +535,7 @@ function connect() {
     if (!packet || typeof packet !== 'object') return;
     if (connected || packet.type === 'ready') { clearTimeout(connectionTimer); connectionTimer = undefined; }
     if (packet.type === 'ready') {
+      avatars.connectIcons(packet.sessionIcons);
       supportsUsage = packet.supportsUsage === true;
       supportsHistory = packet.supportsHistory === true;
       supportsImages = packet.supportsImages === true;
@@ -592,6 +593,8 @@ function connect() {
       }
     } else if (packet.type === 'voice') {
       voice?.receive(packet);
+    } else if (packet.type === 'sessionIcon') {
+      avatars.applyIcon(packet.sessionId, packet.choice);
     } else if (packet.type === 'sessions') {
       receiveList(packet);
     } else if (['workerSnapshot', 'workerPatch', 'workerNotice'].includes(packet.type)) {
@@ -722,6 +725,7 @@ function receiveList(packet) {
     if ((packet.query ?? '') !== searchQuery) return;
     rows = packet.sessions; listLoading = false; listError = '';
   }
+  avatars.importIcons(rows);
   sessions = rows.sort(packet.section === 'now' ? activityOrder : listOrder);
   if (supportsSessionSections && (packet.section !== listSection || packet.query !== searchQuery ||
     supportsRecentAvailability && packet.availability !== recentAvailability)) return;
@@ -896,7 +900,7 @@ function renderList() {
   moreObserver.disconnect();
   const last = [...root.querySelectorAll('.session')].at(-1);
   if (last) moreObserver.observe(last);
-  const current = sessions.find(item => item.id === selected);
+  const current = selectedItem();
   if (current) { $('title').textContent = sessionTitle(current.title, cache.get(current.id)?.messages); renderProject(current.cwd, current); }
   renderHeading();
 }
@@ -1034,11 +1038,16 @@ for (const list of [$('sessions'), $('collection-sessions')]) {
   list.addEventListener('touchcancel', () => endRowSwipe(false));
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) endRowSwipe(false); });
+function selectedItem() {
+  return sessions.find(row => row.id === selected) || selectedSummary || cache.get(selected);
+}
 const avatars = createAvatarController({
   getAssistantId: () => assistantId,
   getSelected: () => selected,
-  getSelectedItem: () => sessions.find(row => row.id === selected) || selectedSummary,
-  onSaved: () => renderList()
+  getSelectedItem: selectedItem,
+  saveShared: (sessionId, choice, onlyIfMissing = false) =>
+    request('sessionIcon', { sessionId, choice, onlyIfMissing }).catch(() => notice('Could not save session icon. Try again.', sessionId)),
+  onSaved: renderList
 });
 const { sessionKind, dressKind, showSessionKind, headingKind, renderChoice: renderSessionIconChoice, syncBotVisibility } = avatars;
 // Sessions started without a project live in dated folders the host creates. Like a chat outside
@@ -1616,7 +1625,7 @@ function renderConversation(state, { anchor, historyChanged = false } = {}) {
   pendingSwipeRender = undefined;
   activityDebugger.recordRender();
   $('title').textContent = sessionTitle(sessions.find(item => item.id === selected)?.title || state.title, state.messages);
-  renderProject(state.cwd, sessions.find(item => item.id === selected) || selectedSummary || (state.id === assistantId ? state : undefined));
+  renderProject(state.cwd, selectedItem() || state);
   $('status').textContent = state.status; $('status').dataset.status = state.status;
   $('empty').hidden = true; $('transcript').hidden = false; $('composer').hidden = false;
   if (state.error || $('notice').dataset.sessionId === state.id) notice(state.error, state.id);
@@ -2320,6 +2329,7 @@ function updateControls() {
   const summary = sessions.find(item => item.id === selected) || selectedSummary;
   $('session-pin').hidden = !selected || !!state?.creation || selected === assistantId;
   $('session-icon-open').hidden = selected === assistantId;
+  $('session-icon-open').disabled = !connected || !!state?.creation;
   renderPushControl();
   $('session-pin').disabled = !connected;
   $('session-pin').textContent = summary?.pinned ? 'Unpin session' : 'Pin session';

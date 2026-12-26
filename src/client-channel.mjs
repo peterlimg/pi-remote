@@ -106,9 +106,11 @@ export function attachClient(socket, service, { pairing, coordination, assistant
       catch (e) { send(socket, { type: 'notice', error: e.message }); }
     }, 100);
   };
+  const onIcon = (sessionId, choice) => send(socket, { type: 'sessionIcon', sessionId, choice });
+  service.on('sessionIcon', onIcon);
   service.on('list', onList); service.on('state', onState);
   protectSocket(socket);
-  send(socket, { type: 'ready', supportsPiUpdate: !!piUpdate, supportsPairing: !!pairing, supportsUsage: true, supportsHistory: true, supportsImages: true, supportsCommandResults: true, supportsUploads: true, supportsVideos: true, supportsSessionSections: true, supportsRecentAvailability: true, supportsSessionClosing: true, supportsNewPreparation: true, supportsActivityDebug: true, supportsCoordinator: !!coordination, supportsWorkerInspection: !!coordination, supportsVoice: true, voiceInput: 'webrtc-buffered', supportsAssistant: !!assistant, assistantId: assistant?.id, pushKey: assistant?.push?.publicKey, blankDir: service.blankDir }); send(socket, { type: 'sessions', ...list(listOptions) });
+  send(socket, { type: 'ready', sessionIcons: [...service.sessionIcons], supportsPiUpdate: !!piUpdate, supportsPairing: !!pairing, supportsUsage: true, supportsHistory: true, supportsImages: true, supportsCommandResults: true, supportsUploads: true, supportsVideos: true, supportsSessionSections: true, supportsRecentAvailability: true, supportsSessionClosing: true, supportsNewPreparation: true, supportsActivityDebug: true, supportsCoordinator: !!coordination, supportsWorkerInspection: !!coordination, supportsVoice: true, voiceInput: 'webrtc-buffered', supportsAssistant: !!assistant, assistantId: assistant?.id, pushKey: assistant?.push?.publicKey, blankDir: service.blankDir }); send(socket, { type: 'sessions', ...list(listOptions) });
   const ops = {
     ping(message) {
       if (message.viewingSessionId !== undefined) assistant?.viewing(socket, message.viewingSessionId);
@@ -143,6 +145,7 @@ export function attachClient(socket, service, { pairing, coordination, assistant
     projects: () => service.projects(),
     prepareNew: message => service.prepareNew(message.sessionId),
     pin: message => service.pin(message.sessionId, message.pinned),
+    sessionIcon: message => service.setSessionIcon(message.sessionId, message.choice, message.onlyIfMissing === true),
     closeSession: message => service.setClosed(message.sessionId, message.closed),
     list: message => message.limit === undefined ? list(message) : scroll.request(message),
     async watch(message) {
@@ -260,6 +263,7 @@ export function attachClient(socket, service, { pairing, coordination, assistant
   socket.once('close', () => {
     closed = true; assistant?.viewing(socket, null); clearTimeout(listTimer); clearTimeout(stateTimer); clearInspection();
     videos.close(); voice.cancel();
+    service.off('sessionIcon', onIcon);
     service.off('list', onList); service.off('state', onState);
   });
 }

@@ -4,7 +4,7 @@ test('Signature motion matches the approved prototype in real session rows', asy
   const parts = {
     luna: ['.bot-figure', '.bot-look', '.character-moon-mote'],
     miso: ['.bot-figure', '.bot-eyes', '.character-cat-ear', '.character-cat-ear-right', '.character-cat-tail'],
-    jelly: ['.bot-figure', '.character-tentacle', '.character-tentacle-middle', '.character-tentacle-right'],
+    jelly: [],
     sol: ['.bot-figure', '.character-sun-rays'],
     moss: ['.bot-figure', '.character-frog-foot', '.character-frog-foot-right'],
     orbit: [],
@@ -30,6 +30,9 @@ test('Signature motion matches the approved prototype in real session rows', asy
   });
   await page.goto('/#token=browser-test-token-only-123456789012345');
   await expect(page.locator('#sessions .session')).toHaveCount(8);
+  const retired = page.locator('#sessions [data-id=jelly] .bot');
+  const replacement = await retired.getAttribute('data-kind');
+  expect(replacement).not.toBe('jelly');
   const preview = await context.newPage();
   await preview.setViewportSize({ width: 390, height: 1100 });
   await preview.emulateMedia({ reducedMotion: 'no-preference' });
@@ -67,6 +70,7 @@ test('Signature motion matches the approved prototype in real session rows', asy
   states[0].title = 'Signature luna renamed'; publish();
   await expect(page.locator('#sessions [data-id=luna] strong')).toHaveText(states[0].title);
   const after = await luna.evaluate(timing);
+  await expect(retired).toHaveAttribute('data-kind', replacement);
   const distance = Math.abs(after.progress - (before.progress + (after.now - before.now) / 2400) % 1);
   expect(Math.min(distance, 1 - distance), 'List updates preserve Signature phase').toBeLessThan(.12);
   for (const theme of ['light', 'dark']) {
@@ -94,8 +98,8 @@ test('Signature motion matches the approved prototype in real session rows', asy
   const pickerMoon = choice.locator('.orbit-moon').first(), pickerX = await pickerMoon.getAttribute('cx');
   await expect.poll(() => pickerMoon.getAttribute('cx')).not.toBe(pickerX);
   await page.getByRole('button', { name: 'Done', exact: true }).press('Enter');
-  await page.getByRole('button', { name: 'Show sessions', exact: true }).focus();
-  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Session details', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Show sessions', exact: true }).press('Enter');
   states.find(state => state.id === 'orbit').status = 'waiting'; publish();
   await expect(page.locator('#sessions [data-id=orbit] .bot')).toHaveAttribute('data-mood', 'waiting');
   await expect(orbit.locator('.orbit-moon')).toHaveCount(0);

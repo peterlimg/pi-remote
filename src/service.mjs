@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { SessionCatalog, isInside, readSession, lastPromptTime } from './catalog.mjs';
 import { summary } from './state.mjs';
-import { unnamed, sessionGroup, activityOrder } from '../web/protocol.js';
+import { unnamed, sessionGroup, activityOrder, validSessionIcon } from '../web/protocol.js';
 import { sessionKey, canonical } from './locks.mjs';
 import { isInsideDir, isSessionId, writeFileAtomic, sessionDirSlug, piAgentDir } from './shared.mjs';
 import { CommandJournal, requestKey, validateCommand, commandList, modelList } from './commands.mjs';
@@ -46,6 +46,9 @@ export class SessionService extends EventEmitter {
     this.tempDirs = [...new Set([tmpdir(), '/tmp'].map(canonical))];
     try { this.pins = new Set(JSON.parse(readFileSync(join(dir, 'pinned-sessions.json'), 'utf8')).filter(id => typeof id === 'string')); }
     catch { this.pins = new Set(); }
+    this.iconFile = join(dir, 'session-icons.json');
+    try { this.sessionIcons = new Map(JSON.parse(readFileSync(this.iconFile, 'utf8')).filter(([id, choice]) => isSessionId(id) && validSessionIcon(choice))); }
+    catch { this.sessionIcons = new Map(); }
     try { this.closedSessions = new Set(JSON.parse(readFileSync(join(dir, 'closed-sessions.json'), 'utf8')).filter(id => typeof id === 'string')); }
     catch { this.closedSessions = new Set(); }
     this.scan();
@@ -177,6 +180,17 @@ export class SessionService extends EventEmitter {
     this.pins = saveSessionFlag(this.dir, 'pinned', this.pins, id, pinned);
     this.emit('list');
     return { pinned };
+  }
+  setSessionIcon(id, choice, onlyIfMissing) {
+    if (!isSessionId(id) || !validSessionIcon(choice)) throw new Error('Invalid session icon');
+    if (!this.catalog.has(id) && !this.live.has(id)) throw new Error('Session not found');
+    if (onlyIfMissing && this.sessionIcons.has(id)) return;
+    const saved = { type: choice.type, icon: choice.type === 'custom' ? choice.icon : '' };
+    const next = new Map(this.sessionIcons).set(id, saved);
+    try { writeFileAtomic(this.iconFile, JSON.stringify([...next])); }
+    catch { throw new Error('Could not save session icon. Try again.'); }
+    this.sessionIcons = next;
+    this.emit('sessionIcon', id, saved);
   }
   setClosed(id, closed) {
     if (!isSessionId(id) || typeof closed !== 'boolean') throw new Error('Invalid session close');

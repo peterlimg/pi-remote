@@ -1,4 +1,4 @@
-import { sessionActivity } from './protocol.js';
+import { sessionActivity, sessionCharacters, personalityKinds, validSessionIcon } from './protocol.js';
 import { el } from './markdown.js';
 
 const botStar = (x, y, r) => `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;
@@ -77,9 +77,6 @@ const sessionKinds = {
   general: ['Session', '<rect x="5" y="7" width="22" height="21" rx="8"/>', [[12, 17], [20, 17]], ''],
 };
 
-const personalityKinds = ['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'miso', 'puff', 'moss', 'nim', 'zig', 'stella', 'luna', 'sol', 'orbit', 'comet', 'vega'];
-const sessionCharacters = [...new Set(['pip', 'sprout', 'bun', 'mochi', 'pebble', 'wisp', 'idea', 'fix', 'build', 'notes', 'ship', ...personalityKinds])];
-
 export function botSvg(kind, mood, size, unread = mood === 'unread') {
   const [, body, eyes, back, front = '', work = ''] = sessionKinds[kind];
   const face = eyes.map(([x, y, s = 1]) => mood === 'saved' ? `<path class="bot-line" d="M${x - 2.4 * s} ${y}h${4.8 * s}"/>`
@@ -140,9 +137,32 @@ function drawWorkingOrbit({ eyes, moons, body }, time, animate) {
   }
 }
 
-export function createAvatarController({ getAssistantId, getSelected, getSelectedItem, onSaved }) {
+export function createAvatarController({ getAssistantId, getSelected, getSelectedItem, onSaved, saveShared }) {
   const $ = id => document.getElementById(id);
-  const sessionIcons = new Map(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]'));
+  let localIcons = new Map(), sharedIcons;
+
+  function connectIcons(entries) {
+    localIcons = new Map(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]'));
+    sharedIcons = entries && new Map(entries);
+    if (getSelected()) renderChoice();
+  }
+
+  function importIcons(rows) {
+    if (!sharedIcons) return;
+    for (const { id } of rows) {
+      const choice = localIcons.get(id);
+      if (typeof choice?.icon !== 'string' || sharedIcons.has(id) || !validSessionIcon(choice)) continue;
+      localIcons.delete(id);
+      saveShared(id, choice, true);
+    }
+  }
+
+  function applyIcon(id, choice) {
+    (sharedIcons || localIcons).set(id, choice);
+    if (id === getSelected()) renderChoice();
+    onSaved();
+  }
+
   const visibleOrbits = new Map(), orbitMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let orbitFrame = 0, botVisibilityQueued = false;
 
@@ -184,12 +204,9 @@ export function createAvatarController({ getAssistantId, getSelected, getSelecte
 
   function sessionKind(item) {
     if (item.id === getAssistantId()) return { type: 'miso', label: 'Miso', id: item.id };
-    let choice = sessionIcons.get(item.id);
-    if (!choice || choice.type === 'none' || choice.type === 'jelly') {
-      choice = { type: sessionCharacters[Math.floor(Math.random() * sessionCharacters.length)] };
-      sessionIcons.set(item.id, choice);
-      localStorage.setItem('pi-remote-session-icons', JSON.stringify([...sessionIcons]));
-    }
+    const stored = (sharedIcons || localIcons).get(item.id);
+    const choice = stored && stored.type !== 'none' && stored.type !== 'jelly'
+      ? stored : { type: sessionCharacters[sessionSeed(item.id) % sessionCharacters.length] };
     if (choice.type === 'custom' && choice.icon) return { type: 'custom', emoji: choice.icon, label: `Session icon: ${choice.icon}` };
     if (Object.hasOwn(sessionKinds, choice.type)) return { type: choice.type, label: sessionKinds[choice.type][0], id: item.id };
   }
@@ -243,9 +260,9 @@ export function createAvatarController({ getAssistantId, getSelected, getSelecte
   function saveIcon(type, icon = '') {
     const selected = getSelected();
     if (!selected) return;
-    sessionIcons.set(selected, { type, icon });
-    localStorage.setItem('pi-remote-session-icons', JSON.stringify([...sessionIcons]));
-    renderChoice(); onSaved();
+    if (sharedIcons) return saveShared(selected, { type, icon });
+    applyIcon(selected, { type, icon });
+    localStorage.setItem('pi-remote-session-icons', JSON.stringify([...localIcons]));
   }
 
   for (const kind of new Set([...sessionCharacters, ...Object.keys(sessionKinds)])) {
@@ -268,7 +285,7 @@ export function createAvatarController({ getAssistantId, getSelected, getSelecte
   $('session-icon-picker').addEventListener('close', () => document.querySelector('.session-info summary').focus({ preventScroll: true }));
   $('session-emoji-other').addEventListener('click', () => {
     $('session-emoji-form').hidden = false; $('session-emoji-other').setAttribute('aria-expanded', 'true');
-    $('session-custom-icon').value = sessionIcons.get(getSelected())?.icon || '';
+    $('session-custom-icon').value = (sharedIcons || localIcons).get(getSelected())?.icon || '';
     $('session-custom-icon').focus(); $('session-custom-icon').select();
   });
   visualViewport?.addEventListener('resize', () => { if (!$('session-emoji-form').hidden) $('session-emoji-form').scrollIntoView({ block: 'nearest' }); });
@@ -279,5 +296,5 @@ export function createAvatarController({ getAssistantId, getSelected, getSelecte
     saveIcon('custom', icon); $('session-icon-picker').close();
   });
 
-  return { sessionKind, dressKind, showSessionKind, headingKind, renderChoice, syncBotVisibility };
+  return { connectIcons, importIcons, applyIcon, sessionKind, dressKind, showSessionKind, headingKind, renderChoice, syncBotVisibility };
 }

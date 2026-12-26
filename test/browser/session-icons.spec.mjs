@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { startHost } from '../../src/host.mjs';
+import { loadConfig } from '../../src/config.mjs';
+import { sessionKey } from '../../src/locks.mjs';
 
 test('approved characters have readable theme-aware colours and working motion in the app', async ({ page }, testInfo) => {
   const samples = {
@@ -27,7 +32,7 @@ test('approved characters have readable theme-aware colours and working motion i
     vega: [[0, 155, 87], [0, 200, 117]],
   };
   const states = Object.keys(samples).map((id, index) => ({ id, title: 'Character ' + id, status: 'idle', cwd: '/projects/pi-remote', updatedAt: Date.now() - index * 1000, messages: [] }));
-  // Stored choices make every approved drawing visible without depending on random picks.
+  // Stored choices make every approved drawing visible.
   await page.addInitScript(kinds => {
     if (!localStorage.getItem('pi-remote-session-icons')) localStorage.setItem('pi-remote-session-icons', JSON.stringify(kinds.map(type => [type, { type }])));
   }, Object.keys(samples));
@@ -101,12 +106,69 @@ test('approved characters have readable theme-aware colours and working motion i
   await expect(pip.locator('.character-antenna')).toHaveCSS('animation-name', 'none');
 });
 
-test('characters are randomly assigned once and persist until manually changed', async ({ page }) => {
+test('two devices agree on the session character and share icon changes', async ({ page, browser }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-remote-icons-'));
+  const config = loadConfig(dir), options = { dir, config, roots: [dir], port: 0, relayUrl: '' };
+  const file = join(dir, 'task.jsonl'), id = sessionKey(file);
+  await writeFile(file, JSON.stringify({ type: 'session', id: 'task', cwd: dir }) + '\n');
+  await writeFile(join(dir, 'pinned-sessions.json'), JSON.stringify([id]));
+  let host = await startHost(options);
+  const other = await browser.newPage();
+  const row = device => device.locator(`#sessions .session[data-id="${id}"]`);
+  const visit = device => device.goto(`http://127.0.0.1:${host.http.address().port}/#token=${config.clientToken}`);
+  const open = async device => {
+    await visit(device);
+    await expect(row(device).locator('.bot')).toHaveAttribute('data-kind', /.+/);
+    await row(device).click();
+    await expect(device.locator('#title-kind .bot')).toHaveAttribute('data-kind', /.+/);
+  };
+  const edit = async device => {
+    await device.getByLabel('Session details', { exact: true }).click();
+    await device.locator('#session-icon-open').click();
+  };
+  try {
+    for (const [device, type] of [[page, 'pip'], [other, 'vega']]) {
+      await device.addInitScript(({ id, type }) => {
+        if (!localStorage.getItem('pi-remote-session-icons')) localStorage.setItem('pi-remote-session-icons', JSON.stringify([[id, { type }]]));
+      }, { id, type });
+    }
+    await Promise.all([open(page), open(other)]);
+    const original = await page.locator('#title-kind .bot').getAttribute('data-kind');
+    await expect(other.locator('#title-kind .bot')).toHaveAttribute('data-kind', original);
+    const next = original === 'pip' ? 'vega' : 'pip';
+    await page.evaluate(({ id, next }) => localStorage.setItem('pi-remote-session-icons', JSON.stringify([[id, { type: next, icon: '' }]])), { id, next });
+    await page.reload();
+    await expect(other.locator('#title-kind .bot')).toHaveAttribute('data-kind', next);
+    await row(page).click();
+    await edit(page);
+    await page.locator(`#session-kind-options button[data-kind="${original}"]`).click();
+    await page.locator('#session-icon-done').click();
+    await expect(other.locator('#title-kind .bot')).toHaveAttribute('data-kind', original);
+    await expect(row(other).locator('.bot')).toHaveAttribute('data-kind', original);
+    await edit(other);
+    await other.locator('#session-emoji-other').click();
+    await other.locator('#session-custom-icon').fill('🔎');
+    await other.getByRole('button', { name: 'Use emoji' }).click();
+    await expect(page.locator('#title-kind')).toHaveText('🔎');
+    await page.reload();
+    await row(page).click();
+    await expect(page.locator('#title-kind')).toHaveText('🔎');
+    await host.close();
+    host = await startHost(options);
+    await visit(page);
+    await row(page).click();
+    await expect(page.locator('#title-kind')).toHaveText('🔎');
+  } finally {
+    await other.close();
+    await host.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('session defaults survive renames and manual choices persist on older hosts', async ({ page }) => {
   const states = Array.from({ length: 18 }, (_, index) => ({ id: 'identity-' + index, title: 'Review the same task', status: 'idle', cwd: '/projects/demo', updatedAt: Date.now() - index * 1000, messages: [] }));
   await page.addInitScript(() => {
-    let draw = localStorage.getItem('pi-remote-session-icons') ? 1 : 0;
-    if (!draw) localStorage.setItem('pi-remote-session-icons', JSON.stringify([['identity-0', { type: 'jelly' }]]));
-    Math.random = () => [.99999, 0, .5][draw++ % 3];
+    if (!localStorage.getItem('pi-remote-session-icons')) localStorage.setItem('pi-remote-session-icons', JSON.stringify([['identity-0', { type: 'jelly' }]]));
   });
   let client;
   const publish = () => client.send(JSON.stringify({ type: 'sessions', sessions: states }));
@@ -126,8 +188,8 @@ test('characters are randomly assigned once and persist until manually changed',
   const assignments = () => page.locator('#sessions .session').evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.dataset.id, node.querySelector('.bot').dataset.kind])));
   const stored = () => page.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem('pi-remote-session-icons') || '[]').map(([id, choice]) => [id, choice.type])));
   const original = await assignments();
-  expect(states.map(({ id }) => original[id])).toEqual(states.map((_, index) => ['vega', 'pip', 'miso'][index % 3]));
-  expect(await stored()).toEqual(original);
+  expect(new Set(Object.values(original)).size).toBeGreaterThan(1);
+  expect(Object.values(original)).not.toContain('jelly');
   states.forEach((state, index) => { state.title = index % 2 ? 'Deploy a different task' : 'Write a new draft'; });
   states[0].status = 'working'; publish();
   await expect(page.locator('#sessions [data-id=identity-0] .bot')).toHaveAttribute('data-mood', 'working');
@@ -135,14 +197,13 @@ test('characters are randomly assigned once and persist until manually changed',
   states[0].status = 'waiting'; publish();
   await expect(page.locator('#sessions [data-id=identity-0] .bot')).toHaveAttribute('data-mood', 'waiting');
   expect(await assignments()).toEqual(original);
-  await page.reload(); // Reload changes the random sequence; saved icons must not follow it.
+  await page.reload();
   await expect(page.locator('#sessions .session')).toHaveCount(18);
   expect(await assignments()).toEqual(original);
   states.push({ id: 'brand-new', title: 'A newly created session', status: 'idle', cwd: '/projects/demo', updatedAt: Date.now(), messages: [] }); publish();
-  await expect(page.locator('#sessions [data-id=brand-new] .bot')).toHaveAttribute('data-kind', 'pip');
-  const expected = { ...original, 'brand-new': 'pip' };
-  expect(await assignments()).toEqual(expected);
-  expect(await stored()).toEqual(expected);
+  await expect(page.locator('#sessions [data-id=brand-new] .bot')).toHaveAttribute('data-kind', /.+/);
+  const expected = await assignments();
+  expect(expected).toMatchObject(original);
   await page.locator('#sessions [data-id=identity-0]').click();
   await page.getByLabel('Session details', { exact: true }).click();
   await page.getByRole('button', { name: /^Session icon / }).click();
@@ -155,9 +216,9 @@ test('characters are randomly assigned once and persist until manually changed',
   await page.reload();
   await expect(page.locator('#sessions .session')).toHaveCount(19);
   expect(await assignments()).toEqual(expected);
-  expect(await stored()).toEqual(expected);
+  expect(await stored()).toEqual({ 'identity-0': 'stella' });
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  expect(await stored()).toEqual(expected);
+  expect(await stored()).toEqual({ 'identity-0': 'stella' });
   await page.goto('/#token=browser-test-token-only-123456789012345');
   await expect(page.locator('#sessions .session')).toHaveCount(19);
   expect(await assignments()).toEqual(expected);
