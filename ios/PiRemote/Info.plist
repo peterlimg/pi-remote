@@ -3,6 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>PiRemoteOrigin</key><string>$(PI_REMOTE_ORIGIN)</string>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
     <key>NSCameraUsageDescription</key><string>Scan your Pi Remote pairing code or attach a photo.</string>
     <key>NSMicrophoneUsageDescription</key><string>Record dictation or a video when you choose to.</string>
     <key>NSPhotoLibraryUsageDescription</key><string>Choose photos and videos to attach to your session.</string>

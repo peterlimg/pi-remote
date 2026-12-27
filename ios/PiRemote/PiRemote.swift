@@ -61,6 +61,7 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        UIApplication.shared.applicationSupportsShakeToEdit = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
         browser.navigationDelegate = self
         browser.uiDelegate = self
