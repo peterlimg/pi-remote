@@ -390,7 +390,7 @@ test('switching to a session that has not loaded yet keeps the composer still', 
   expect(await composer.boundingBox()).toEqual(before.composer);
 });
 
-test('iPad shortcut can reserve space for a split keyboard without a viewport resize', async ({ page }) => {
+test('iPad shortcut reserves space for a split keyboard by default and remembers opting out', async ({ page }) => {
   await page.setViewportSize({ width: 744, height: 1133 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'standalone', { value: true });
@@ -402,12 +402,6 @@ test('iPad shortcut can reserve space for a split keyboard without a viewport re
   const prompt = page.locator('#prompt'), app = page.locator('#app');
   const bottom = () => page.locator('#composer').evaluate(node => node.getBoundingClientRect().bottom);
   await prompt.tap();
-  expect(await bottom()).toBeGreaterThan(1007);
-  await page.getByLabel('Session details').tap();
-  await page.getByRole('button', { name: 'Split keyboard' }).tap();
-  await page.getByLabel('Session details').tap();
-  await page.getByRole('button', { name: 'Reload app' }).tap();
-  await prompt.tap();
   await expect.poll(bottom).toBeLessThanOrEqual(664);
   await page.evaluate(() => {
     Object.defineProperty(visualViewport, 'height', { value: 783, configurable: true });
@@ -417,6 +411,12 @@ test('iPad shortcut can reserve space for a split keyboard without a viewport re
   await page.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); });
   await expect.poll(bottom).toBeLessThanOrEqual(664);
   await prompt.blur();
+  await expect(app).toHaveCSS('height', '1133px');
+  await page.getByLabel('Session details').tap();
+  await page.getByRole('button', { name: 'Split keyboard' }).tap();
+  await page.getByLabel('Session details').tap();
+  await page.getByRole('button', { name: 'Reload app' }).tap();
+  await prompt.tap();
   await expect(app).toHaveCSS('height', '1133px');
 });
 

@@ -984,7 +984,7 @@ async function closeSession(id, closed = true) {
 if (standalone && !nativePull && (/iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
   const toggle = $('split-keyboard'), key = 'pi-remote-split-keyboard';
   toggle.hidden = false;
-  toggle.setAttribute('aria-pressed', String(localStorage.getItem(key) === 'true'));
+  toggle.setAttribute('aria-pressed', String(localStorage.getItem(key) !== 'false'));
   toggle.addEventListener('click', () => {
     const enabled = toggle.getAttribute('aria-pressed') !== 'true';
     toggle.setAttribute('aria-pressed', String(enabled));
