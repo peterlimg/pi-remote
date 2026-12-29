@@ -6,6 +6,8 @@ Open `PiRemote.xcodeproj` in Xcode, select the **PiRemote** scheme, and set the 
 
 Select text in a conversation and tap **Quote** beside **Copy**. The selected passage appears above your reply. In Safari, use **Quote selection** in the composer instead.
 
+On an iPad mini, tap Message, then hold the keyboard key and slide to Split. Check that the whole composer sits above both halves. Dismiss the keyboard and check that the composer returns to the bottom. Tap Message again with Split still selected, then choose Dock and Merge. The composer should stay just above the keyboard in both layouts.
+
 Pair in the app using the code from `/pi-remote`, or paste your private link into the existing login form. The app remembers its own login; it does not read Safari's credentials. If your tunnel address changes, rebuild with the new origin.
 
 For the simulator UI test, start the isolated fixture with `PI_REMOTE_TEST_PORT=8817 node test/browser-server.mjs --native-pull`, run the PiRemote scheme's UI test on an iPhone simulator, then stop the fixture. Debug simulator tests use the loopback fixture, not the configured host. The test opens a session and checks short and full pulls against a disposable session with a simulated Pi worker. Verify the motor on an iPhone: pull slowly, pause, reverse, then release after the ring fills.

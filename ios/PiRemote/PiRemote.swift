@@ -39,6 +39,7 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
             injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         return ChatWebView(frame: .zero, configuration: config)
     }()
+    private var keyboardFrame = CGRect.zero
     private let feedback = UISelectionFeedbackGenerator()
     private var lastTick: TimeInterval = -.infinity
     private var engine: CHHapticEngine?
@@ -63,6 +64,12 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         super.viewDidLoad()
         UIApplication.shared.applicationSupportsShakeToEdit = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
+        if traitCollection.userInterfaceIdiom == .pad {
+            browser.keyboardLayoutGuide.followsUndockedKeyboard = true
+            browser.keyboardLayoutGuide.usesBottomSafeArea = false
+            NotificationCenter.default.addObserver(self, selector: #selector(fitKeyboard),
+                                                   name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        }
         browser.navigationDelegate = self
         browser.uiDelegate = self
         browser.addQuoteMenu = { [weak self] in self?.addQuoteMenu($0) }
@@ -83,6 +90,33 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
             return
         }
         browser.load(URLRequest(url: origin))
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if traitCollection.userInterfaceIdiom == .pad { fitKeyboard() }
+    }
+
+    @objc private func fitKeyboard() {
+        let frame = browser.keyboardLayoutGuide.layoutFrame
+        guard frame != keyboardFrame, trusted(browser.url) else { return }
+        keyboardFrame = frame
+        browser.callAsyncJavaScript("""
+            const app = document.getElementById('app'), composer = document.getElementById('composer');
+            if (!app || !composer) return;
+            window.composerObserver?.disconnect();
+            if (!keyboardHeight) { app.style.maxHeight = ''; return; }
+            const fit = () => {
+                const rect = composer.getBoundingClientRect();
+                const restingTop = innerHeight - (app.getBoundingClientRect().bottom - rect.top);
+                const overlaps = rect.width && left < rect.right && right > rect.left && bottom > restingTop;
+                app.style.maxHeight = overlaps ? `${keyboardTop}px` : '';
+            };
+            window.composerObserver = new ResizeObserver(fit);
+            window.composerObserver.observe(composer);
+            fit();
+            """, arguments: ["left": frame.minX, "right": frame.maxX, "keyboardTop": frame.minY,
+                              "bottom": frame.maxY, "keyboardHeight": frame.height], in: nil, in: .defaultClient)
     }
 
     private func addQuoteMenu(_ builder: UIMenuBuilder) {
