@@ -981,6 +981,17 @@ async function closeSession(id, closed = true) {
     sessionFeedback(closed ? 'Session closed. History is kept; active work continues.' : 'Session reopened.', closed ? id : undefined);
   } catch (e) { sessionFeedback(e.message); if (selected === id) notice(e.message, id); }
 }
+if (standalone && !nativePull && (/iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
+  const toggle = $('split-keyboard'), key = 'pi-remote-split-keyboard';
+  toggle.hidden = false;
+  toggle.setAttribute('aria-pressed', String(localStorage.getItem(key) === 'true'));
+  toggle.addEventListener('click', () => {
+    const enabled = toggle.getAttribute('aria-pressed') !== 'true';
+    toggle.setAttribute('aria-pressed', String(enabled));
+    localStorage.setItem(key, String(enabled));
+    document.querySelector('.session-info').open = false;
+  });
+}
 $('reload-app').addEventListener('click', () => {
   const unsent = [...drafts.values()].some(Boolean) || quoteDrafts.size || [...imageDrafts.values()].some(images => images.length) || voice?.active || submissions.size || sending.size;
   if (unsent && !confirm('Reload app? Unsent drafts and attachments in all chats will be lost.')) return;

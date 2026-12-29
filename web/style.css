@@ -50,6 +50,11 @@ body { margin: 0; }
 :root:has(:is(textarea, input[type=search], input[type=text], input[type=password], input:not([type])):focus) { --shell-height: min(calc(var(--viewport-full-height, 100dvh) / max(1, var(--viewport-scale, 1))), var(--viewport-height, 100dvh)); }
 :root[data-keyboard]:active,
 :root[data-keyboard]:has(:is(textarea, input[type=search], input[type=text], input[type=password], input:not([type])):focus) { --safe-bottom: 0px; }
+/* iPadOS leaves the viewport full height for a split keyboard and doesn't expose its position. */
+:root:not([data-keyboard]) .shell:has(#split-keyboard[aria-pressed=true]):has(#prompt:focus) {
+  --viewport-height: max(42dvh, 100dvh - 480px);
+  max-height: var(--viewport-height);
+}
 :root[data-rotating] :is(.shell, .shell > aside, #sidebar-toggle, #sidebar-toggle path, #sidebar-toggle::after) { transition: none !important; }
 html:has(#app:not([hidden])) { overflow: hidden; overscroll-behavior: none; }
 body:has(#app:not([hidden])) { position: fixed; inset: 0; overflow: hidden; }
@@ -626,7 +631,9 @@ main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .session-info summary::-webkit-details-marker { display: none; }
 .session-details { position: absolute; z-index: 1; right: 0; top: calc(100% + 8px); width: max-content; min-width: 200px; max-width: min(300px, calc(85vw / max(1, var(--viewport-scale, 1)))); max-height: calc(var(--viewport-height, 100dvh) - 80px); overflow: auto; padding: 4px; border-radius: 16px; overflow-wrap: anywhere; }
 .session-details #project { margin: 0; padding: 8px; color: var(--muted); font-family: var(--mono); }
-:is(#session-pin, #session-close, #assistant-push, #reload-app) { width: 100%; text-align: left; padding: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 400; }
+:is(#session-pin, #session-close, #assistant-push, #split-keyboard, #reload-app) { width: 100%; text-align: left; padding: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 400; }
+#split-keyboard::after { content: "Off"; float: right; color: var(--muted); }
+#split-keyboard[aria-pressed=true]::after { content: "On"; color: var(--accent); }
 #session-close { color: var(--warning); }
 #session-icon-open { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 400; }
 #session-icon-current { margin-left: auto; padding-left: 16px; color: var(--muted); }
