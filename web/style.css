@@ -563,10 +563,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .session-meta > * + *::before { content: '·'; margin-right: 6px; }
 .session-meta > .session-kind::before { content: none; }
 main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.shell > main { --conversation-header-height: 64px; position: relative; }
+.shell > main { --conversation-header-height: 64px; position: relative; padding-top: env(safe-area-inset-top); }
 .conversation-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 20px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 /* Keep the header controls centered over the composer controls. */
-.shell .conversation-header { position: absolute; z-index: 2; inset: 0 0 auto; width: calc(100% - 48px); max-width: var(--content-width); margin-inline: auto; padding: 10px 9px; gap: 16px; border: 0; pointer-events: none; }
+.shell .conversation-header { position: absolute; z-index: 2; inset: env(safe-area-inset-top) 0 auto; width: calc(100% - 48px); max-width: var(--content-width); margin-inline: auto; padding: 10px 9px; gap: 16px; border: 0; pointer-events: none; }
 .shell .conversation-header > * { pointer-events: auto; }
 .shell :is(.conversation-heading, #back, .conversation-actions, .session-info summary) { border-radius: 999px; }
 .conversation-heading { grid-column: 2; min-width: 0; text-align: center; }
@@ -1097,14 +1097,14 @@ main:has(#pull-new-session:not([hidden])) :is(#scroll-bottom, #session-dots) { o
   /* Swiping back to Miso shows Miso's frozen copy instead of the session list. */
   .shell.viewing.to-miso aside { visibility: hidden; }
   .shell.to-miso > .miso-backdrop { display: block; grid-area: 1 / 1; }
-  .shell:is(.viewing, .swiping) main { --conversation-header-height: 60px; display: flex; padding-top: env(safe-area-inset-top); background: var(--bg); }
+  .shell:is(.viewing, .swiping) main { --conversation-header-height: 60px; display: flex; background: var(--bg); }
   .shell:is(.swiping, .opening) main { box-shadow: -8px 0 24px rgb(0 0 0 / .2); }
   .shell { --thread-gutter: 16px; }
   .shell.viewing:not(.opening) .swipe-haptic-edge { display: block; }
   .shell:has(#quote-selection:not([hidden])) .swipe-haptic-edge { pointer-events: none; }
   .mobile-only { display: block; }
   .conversation-header { padding: 4px 8px; }
-  .shell .conversation-header { top: env(safe-area-inset-top); width: calc(100% - 16px); padding: 8px 9px; }
+  .shell .conversation-header { width: calc(100% - 16px); padding: 8px 9px; }
   .shell .conversation-heading { max-width: min(100%, 220px); }
   .shell #back { display: grid; place-items: center; }
   :is(#transcript, .transcript-peek) { --transcript-gap: 20px; padding-inline: var(--thread-gutter); }

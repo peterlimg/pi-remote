@@ -390,6 +390,20 @@ test('switching to a session that has not loaded yet keeps the composer still', 
   expect(await composer.boundingBox()).toEqual(before.composer);
 });
 
+test('iPad header and scrolling transcript stay below the status bar', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Safe area emulation requires CDP');
+  await page.setViewportSize({ width: 744, height: 1133 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 32 } });
+  await page.goto('/#token=browser-test-token-only-123456789012345');
+  await page.getByRole('button', { name: /Project Alpha/ }).tap();
+  await page.locator('#sidebar-toggle').tap();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  for (const selector of ['.conversation-header', '#transcript']) {
+    expect.soft((await page.locator(selector).boundingBox()).y, selector).toBe(32);
+  }
+});
+
 test('iPad shortcut reserves space for a split keyboard by default and remembers opting out', async ({ page }) => {
   await page.setViewportSize({ width: 744, height: 1133 });
   await page.addInitScript(() => {
