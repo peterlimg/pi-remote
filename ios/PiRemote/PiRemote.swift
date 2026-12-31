@@ -15,7 +15,7 @@ private struct ChatWindow: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ChatController, context: Context) {}
     static func dismantleUIViewController(_ controller: ChatController, coordinator: ()) {
         controller.stopMotion()
-        for name in ["piRemotePull", "piRemotePullMotion"] {
+        for name in ["piRemotePull", "piRemotePullMotion", "piRemoteMicrophone"] {
             controller.browser.configuration.userContentController.removeScriptMessageHandler(forName: name)
         }
     }
@@ -74,6 +74,7 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         browser.uiDelegate = self
         browser.addQuoteMenu = { [weak self] in self?.addQuoteMenu($0) }
         browser.configuration.userContentController.add(self, name: "piRemotePull")
+        browser.configuration.userContentController.add(self, name: "piRemoteMicrophone")
         if CHHapticEngine.capabilitiesForHardware().supportsHaptics, let engine = try? CHHapticEngine() {
             self.engine = engine
             engine.playsHapticsOnly = true
@@ -147,6 +148,18 @@ private final class ChatController: UIViewController, WKNavigationDelegate, WKUI
         if source.port > 0 { address.port = source.port }
         guard message.frameInfo.isMainFrame, trusted(address.url), trusted(browser.url),
               browser.window?.windowScene?.activationState == .foregroundActive else { return }
+        if message.name == "piRemoteMicrophone", message.body as? String == "denied" {
+            guard presentedViewController == nil else { return }
+            let alert = UIAlertController(title: "Allow microphone access for dictation",
+                                          message: "Turn on Microphone for Pi Remote in Settings, then tap the mic again.",
+                                          preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { _ in
+                UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+            })
+            present(alert, animated: true)
+            return
+        }
         if message.name == "piRemotePullMotion", let progress = message.body as? Double, (0...1).contains(progress) {
             if progress == 0 { stopMotion() } else { updateMotion(Float(progress)) }
             return

@@ -208,7 +208,23 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
     settled(call);
   }
   async function capture(call) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
+    } catch (error) {
+      if (error.name !== 'NotAllowedError') throw error;
+      if (!current(call) || call.released) return;
+      const handlers = window.webkit?.messageHandlers;
+      if (handlers?.piRemoteMicrophone) {
+        review(call);
+        handlers.piRemoteMicrophone.postMessage('denied');
+      } else {
+        review(call, handlers?.piRemotePull
+          ? 'To dictate, open Settings → Privacy & Security → Microphone and turn on Pi Remote.'
+          : 'Open site settings in your browser, allow microphone access, then tap the mic again.');
+      }
+      return;
+    }
     if (!current(call) || call.released) { stream.getTracks().forEach(track => track.stop()); return; }
     call.stream = stream;
     call.source = call.audio.createMediaStreamSource(stream);
@@ -274,8 +290,7 @@ export function voiceComposer({ request, context, changed, notice, queue }) {
       await Promise.all([capture(call), connect(call)]);
     } catch (error) {
       if (!current(call) || call.released) return;
-      review(call, error.name === 'NotAllowedError' ? 'Microphone access was denied. Allow it in browser settings to dictate.' :
-        error.name === 'NotFoundError' ? 'No microphone was found.' : error.message || 'Could not start dictation.');
+      review(call, error.name === 'NotFoundError' ? 'No microphone was found.' : error.message || 'Could not start dictation.');
     }
   }
   button.addEventListener('click', () => {

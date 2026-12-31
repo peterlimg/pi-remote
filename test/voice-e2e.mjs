@@ -566,9 +566,18 @@ try {
     await page.getByRole('button', { name: 'Cancel dictation' }).click(); await stopped(); await closed();
 
     await connectBeforeMic(); await page.evaluate(() => window.denyMic());
-    await expect(page.locator('#notice')).toContainText('Microphone access was denied'); await closed();
+    await expect(page.locator('#notice')).toContainText('site settings'); await closed();
     await expect(page.locator('#prompt')).toHaveValue('Kept while connecting');
     assert.equal(hostFrames.at(-1).op, 'voiceCancel', 'Denied access must release the host reservation');
+
+    await connectBeforeMic();
+    await page.evaluate(() => {
+      window.webkit = { messageHandlers: { piRemoteMicrophone: { postMessage: value => { window.micHelp = value; } } } };
+      window.denyMic();
+    });
+    await expect.poll(() => page.evaluate(() => window.micHelp)).toBe('denied');
+    await expect(page.locator('#notice')).toBeHidden(); await closed();
+    await expect(page.locator('#prompt')).toHaveValue('Kept while connecting');
 
     await connectBeforeMic(); await page.getByRole('button', { name: 'Cancel dictation' }).click(); await closed();
     await page.evaluate(() => window.openMic()); await page.waitForFunction(() => window.voiceTracks.length === 1); await stopped();
